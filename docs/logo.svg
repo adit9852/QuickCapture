@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 48 48" role="img" aria-label="QuickCapture logo">
+  <path d="M24 4c12 0 20 4 20 20s-8 20-20 20S4 40 4 24 12 4 24 4z" fill="#6750C4"/>
+  <circle cx="18" cy="22" r="2.6" fill="#fff"/>
+  <circle cx="30" cy="22" r="2.6" fill="#fff"/>
+  <path d="M19 29c2.5 3 7.5 3 10 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M36 8v6M33 11h6" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

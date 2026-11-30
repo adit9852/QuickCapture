@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static preview shown in the widget picker (Android 12+). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:background="@drawable/widget_preview_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_preview_pill"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:src="@drawable/ic_pen"
+        android:tint="@color/qc_on_primary_container" />
+
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_preview_pill"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:src="@drawable/ic_mic"
+        android:tint="@color/qc_on_primary_container" />
+
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_preview_pill"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:src="@drawable/ic_task"
+        android:tint="@color/qc_on_primary_container" />
+
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_preview_pill"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:src="@drawable/ic_cart"
+        android:tint="@color/qc_on_primary_container" />
+
+    <ImageView
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_marginHorizontal="3dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_preview_pill"
+        android:importantForAccessibility="no"
+        android:padding="12dp"
+        android:src="@drawable/ic_bell"
+        android:tint="@color/qc_on_primary_container" />
+</LinearLayout>

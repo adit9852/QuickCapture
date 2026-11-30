@@ -1,0 +1,62 @@
+package com.example.quickcapture
+
+import android.app.Application
+import android.content.Context
+import androidx.glance.appwidget.updateAll
+import com.example.quickcapture.audio.VoicePlayer
+import com.example.quickcapture.data.AppDatabase
+import com.example.quickcapture.data.DefaultItemRepository
+import com.example.quickcapture.data.ItemRepository
+import com.example.quickcapture.data.SettingsStore
+import com.example.quickcapture.reminders.Notifications
+import com.example.quickcapture.reminders.ReminderScheduler
+import com.example.quickcapture.widget.QuickCaptureWidget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
+
+/**
+ * Manual dependency injection: one object that builds and holds the app's singletons.
+ * Everything is lazy so receivers and the widget start fast.
+ */
+class AppContainer(private val context: Context) {
+
+    /** Outlives screens, so a save started just before a dialog closes still finishes. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val audioDir: File by lazy { File(context.filesDir, "voice").apply { mkdirs() } }
+
+    val settings: SettingsStore by lazy { SettingsStore(context) }
+
+    val reminderScheduler: ReminderScheduler by lazy { ReminderScheduler(context) }
+
+    val repository: ItemRepository by lazy {
+        DefaultItemRepository(
+            dao = AppDatabase.create(context).itemDao(),
+            reminders = reminderScheduler,
+            audioDir = audioDir,
+            onChanged = { QuickCaptureWidget().updateAll(context) },
+        )
+    }
+
+    val voicePlayer: VoicePlayer by lazy { VoicePlayer() }
+}
+
+class QuickCaptureApp : Application() {
+
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        Notifications.ensureChannel(this)
+        container.appScope.launch { container.repository.sweepOrphanAudio() }
+    }
+}
+
+/** Shortcut to the container from any Context. */
+val Context.appContainer: AppContainer
+    get() = (applicationContext as QuickCaptureApp).container

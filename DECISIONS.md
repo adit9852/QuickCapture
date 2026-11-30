@@ -1,0 +1,107 @@
+# Decisions
+
+Non-obvious choices made while building QuickCapture, with the reason for each.
+
+## Process
+
+1. **Token spec first.** `DESIGN.md` fixes colours, type, shapes, icons and screen layouts
+   before any code, so the app, the widget and the icon set all follow the same rules.
+
+## Project setup
+
+4. **Kept the package `com.example.quickcapture`.** It is the Android Studio template's id.
+   Change `applicationId` before publishing.
+5. **minSdk 26** (template had 24), compileSdk/targetSdk 37 as the brief asks.
+5a. **Compose BOM 2026.09.00, not the newest (2026.11.01).** The newest needs compileSdk 37.1,
+    which was not installed on the build machine. Install platform 37.1, set `compileSdk` to it and bump
+    `composeBom` in `gradle/libs.versions.toml` to move up. All other libraries are the latest stable.
+6. **Manual dependency injection** (`AppContainer` on the `Application`). The app has one
+   database, one settings store and a few helpers; Hilt would add build time and no clarity.
+7. **No navigation library.** Three screens (home, detail, settings) are switched with a saved
+   state value and `BackHandler`.
+8. **Own icon set as vector drawables** instead of `material-icons-extended`. That library is
+   deprecated and large, the widget and notifications need XML drawables anyway, and the
+   same paths are used in the design canvas, so design and app match exactly.
+9. **Google Sans Flex bundled** (OFL licence in `licenses/`). Downloadable fonts would need
+   Play services and a network; bundling keeps the app fully offline. Costs about 3.9 MB.
+10. **`MediaRecorder` / `MediaPlayer`** from the platform for voice notes. No media library needed.
+
+## Data
+
+11. **One `items` table** for all five types, with nullable `reminderAt`, `audioPath`,
+    `audioDurationMs`. One list, one query, simple sorting.
+12. **Sort is `pinned DESC, createdAt DESC`**, done in SQL. Done items stay in place
+    (struck through) so the list does not jump when you tick something.
+13. **Delete with Undo** removes the row at once and re-inserts it (same id) on Undo. The audio
+    file is removed only after the snackbar goes away. Orphaned audio files are swept on app start,
+    which covers process death during the Undo window.
+14. **Repository is the only writer.** Every write calls one `onChanged` hook that refreshes the
+    widget, so the widget cannot miss a change.
+15. **Backups disabled** (`allowBackup=false`). "All data stays on the device" rules out cloud backup.
+
+## Widget
+
+16. **Glance with `SizeMode.Responsive`** and 16 fixed sizes (the platform limit). Heights are
+    exactly "action row + N item rows" for N = 0..6, so the widget always shows as many 44dp rows as
+    fit and never clips. On a Pixel 10a a 4x2 widget shows 3 items. The brief's "3x2 = 2 items,
+    4x2 = 3 items" assumes different heights for the same row count; here the count follows the
+    real height, so a 3x2 on the same phone also shows 3.
+17. **Narrow widgets show fewer actions.** Five 48dp buttons do not fit in a 2-cell width.
+    Below 180dp the row shows pen, mic and task; from 180dp all five; from 260dp also the logo.
+    A 2×1 widget on a Pixel is about 180dp wide, so it normally shows all five.
+18. **Widget action buttons share width equally** and are 48dp tall. On the smallest sizes a
+    button can be narrower than 48dp; the alternative was clipping.
+19. **Widget uses the system font.** Glance cannot load bundled fonts.
+20. **Widget reads Room directly** through a Flow inside `provideGlance`, and the repository also
+    calls `updateAll` after each write. Updates land well under a second.
+21. **Check-off from the widget** uses a Glance `ActionCallback` (no activity launch).
+22. **Checkbox / cart / bell on the widget** open the same quick-write dialog with that type
+    preselected. Widgets cannot host text input.
+
+## Quick-write dialog
+
+23. **Translucent activity with its own task affinity** and `excludeFromRecents`, so it floats over
+    the home screen and does not drag the main app into view.
+24. **Draft is stored in DataStore** (text + type) whenever the dialog stops without saving, and
+    cleared on save. It survives process death.
+25. **Reminder default time is the next full hour.** One tap to save is still possible.
+25a. **Type chips wrap onto a second line** when they do not fit (narrow phones, large fonts)
+    instead of scrolling sideways, so every type stays visible.
+26. **Voice is not a chip in the pen dialog.** The brief lists four chips; voice has its own mic button.
+
+## Voice notes
+
+27. **Recording happens in a dialog activity, not a foreground service.** If you leave the dialog,
+    the recording stops and is saved. Simple and predictable; no ongoing notification needed.
+28. **AAC in `.m4a`, 44.1 kHz mono 96 kbps**, stored in `filesDir/voice/`.
+29. **Permission flow:** friendly explanation first, then the system prompt. If permanently
+    denied, the dialog offers a button to app settings.
+
+## Reminders
+
+30. **No `USE_EXACT_ALARM`.** Play policy limits it to alarm and calendar apps. The app declares
+    `SCHEDULE_EXACT_ALARM`, checks `canScheduleExactAlarms()`, and otherwise falls back to
+    `setAndAllowWhileIdle` (may be a few minutes late). Settings shows the status and a fix button.
+31. **Alarms are rescheduled** on boot, app update, and when the exact-alarm permission changes.
+    Clock or timezone changes need nothing: the alarms use wall-clock time and the system adjusts them.
+    A reminder whose time passed while the phone was off fires as soon as it boots.
+32. **Notification has a "Done" action** and opens the item when tapped.
+33. **Notification permission (Android 13+)** is requested when the user first picks Reminder.
+    If denied, the reminder is still saved and Settings shows how to enable notifications.
+
+## Extras
+
+34. **Export all as text** uses the system share sheet (plain text). No storage permission.
+35. **Quick-settings tile "Quick add"** opens the pen dialog.
+
+## Testing
+
+36. **Repository tests use a fake DAO** on the plain JVM. Fast and independent of Robolectric's
+    SDK support. ViewModel tests use a fake repository and `kotlinx-coroutines-test`.
+37. **UI test targets the quick-write composable** with injected callbacks, so it does not depend
+    on the keyboard or a database. It needs a device or emulator to run.
+38. **Manual pass on the Pixel 10a emulator (Android 17, API 37).** Checked: add widget from the
+    picker, pen dialog over the home screen, draft restore, tick-off from the widget, voice
+    permission flow and recording, playback, swipe-delete with Undo, reminder notification with
+    Done, settings status rows, dark mode. Not checked there: real microphone audio (the emulator
+    ran without audio), reboot rescheduling, Android 8-11 widget corners, the quick-settings tile.

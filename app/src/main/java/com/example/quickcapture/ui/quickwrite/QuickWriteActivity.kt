@@ -1,0 +1,107 @@
+package com.example.quickcapture.ui.quickwrite
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.quickcapture.appContainer
+import com.example.quickcapture.data.ItemType
+import com.example.quickcapture.ui.theme.CaptureTheme
+
+/**
+ * The floating pen dialog. A see-through activity, because home-screen widgets
+ * cannot host a text field themselves.
+ */
+class QuickWriteActivity : ComponentActivity() {
+
+    private val viewModel: QuickWriteViewModel by viewModels {
+        viewModelFactory {
+            initializer {
+                QuickWriteViewModel(
+                    repository = appContainer.repository,
+                    drafts = appContainer.settings,
+                    appScope = appContainer.appScope,
+                    requestedType = requestedType(intent),
+                )
+            }
+        }
+    }
+
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        // Nothing to do: a denied reminder is still saved, and Settings explains how to turn alerts on.
+    }
+    private var askedNotifications = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Draw behind the system bars so the card can sit right above the keyboard.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        askedNotifications = savedInstanceState?.getBoolean(KEY_ASKED) ?: false
+
+        setContent {
+            CaptureTheme {
+                val state = viewModel.state
+                LaunchedEffect(state.type) {
+                    if (state.type == ItemType.REMINDER) askForNotificationsOnce()
+                }
+                QuickWriteContent(
+                    state = state,
+                    onTextChange = viewModel::onTextChange,
+                    onTypeChange = viewModel::onTypeChange,
+                    onReminderChange = viewModel::onReminderChange,
+                    onSave = { if (viewModel.save()) finish() },
+                    onDismiss = ::finish,
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Dialog already open and another widget button was tapped: just switch the type.
+        requestedType(intent)?.let(viewModel::onTypeChange)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) viewModel.persistDraft()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_ASKED, askedNotifications)
+    }
+
+    private fun askForNotificationsOnce() {
+        if (askedNotifications || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        askedNotifications = true
+        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun requestedType(intent: Intent?): ItemType? =
+        intent?.getStringExtra(EXTRA_TYPE)?.let { name -> ItemType.entries.firstOrNull { it.name == name } }
+
+    companion object {
+        private const val EXTRA_TYPE = "type"
+        private const val KEY_ASKED = "asked_notifications"
+
+        /** @param type preselected type, or null to use the draft's type (or Idea). */
+        fun intent(context: Context, type: ItemType?): Intent =
+            Intent(context, QuickWriteActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Distinct action per type so the widget's buttons get distinct PendingIntents.
+                .setAction("com.example.quickcapture.action.WRITE_${type?.name ?: "ANY"}")
+                .apply { if (type != null) putExtra(EXTRA_TYPE, type.name) }
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the few colours XML needs (widget preview, notification accent). The rest live in ui/theme/Color.kt. -->
+    <color name="qc_surface">#FFFFFFFF</color>
+    <color name="qc_primary">#FF6750C4</color>
+    <color name="qc_primary_container">#FFE7DFFF</color>
+    <color name="qc_on_primary_container">#FF22105C</color>
+</resources>
