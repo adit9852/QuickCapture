@@ -59,7 +59,7 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
     preselected. Widgets cannot host text input.
 
 22a. **See-through widget background, on by default** (Settings > Look). The background keeps the
-    theme colour at 60% (light) or 50% (dark) opacity so the wallpaper shows through. Fully
+    theme colour at 80% (light) or 72% (dark) opacity: a misty, frosted look where the wallpaper is a soft hint behind the widget. (60% / 50% was tried first and felt too transparent.) Fully
     transparent was rejected: item text would sit straight on the wallpaper and become unreadable
     on busy pictures. The time stamps switch to the stronger text colour in this mode.
 

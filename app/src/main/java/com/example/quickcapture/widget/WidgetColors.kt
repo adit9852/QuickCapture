@@ -22,8 +22,8 @@ object WidgetColors {
      * which the launcher resolves for day and night.)
      */
     val translucentFallback: ColorProvider = ColorProvider(
-        day = LightColors.surface.copy(alpha = 0.6f),
-        night = DarkColors.surface.copy(alpha = 0.5f),
+        day = LightColors.surface.copy(alpha = 0.8f),
+        night = DarkColors.surface.copy(alpha = 0.72f),
     )
 
     fun container(type: ItemType): ColorProvider =
