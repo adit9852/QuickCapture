@@ -1,6 +1,7 @@
 package com.example.quickcapture
 
 import androidx.compose.ui.unit.dp
+import com.example.quickcapture.audio.TitleMaker
 import com.example.quickcapture.data.ItemType
 import com.example.quickcapture.ui.voice.VoicePhase
 import com.example.quickcapture.ui.voice.VoiceRecordViewModel
@@ -65,6 +66,54 @@ class VoiceRecordViewModelTest {
     }
 
     @Test
+    fun savedNote_isRenamedFromWhatWasSaid() = scope.runTest {
+        val t = TestRepo(tmp.root)
+        val vm = VoiceRecordViewModel(
+            t.repository, recorder, tmp.root, this, "Voice note",
+            titler = { "Buy oat milk tomorrow" }, clock = { testScheduler.currentTime },
+        )
+        vm.start()
+        vm.stopAndSave()
+        advanceUntilIdle()
+
+        assertEquals("Buy oat milk tomorrow", t.repository.observeAll().first().single().text)
+    }
+
+    @Test
+    fun savedNote_keepsDefaultName_whenNothingWasRecognised() = scope.runTest {
+        val t = TestRepo(tmp.root)
+        val vm = VoiceRecordViewModel(
+            t.repository, recorder, tmp.root, this, "Voice note",
+            titler = { null }, clock = { testScheduler.currentTime },
+        )
+        vm.start()
+        vm.stopAndSave()
+        advanceUntilIdle()
+
+        assertEquals("Voice note", t.repository.observeAll().first().single().text)
+    }
+
+    @Test
+    fun autoName_doesNotOverwriteANameTheUserTyped() = scope.runTest {
+        val t = TestRepo(tmp.root)
+        val vm = VoiceRecordViewModel(
+            t.repository, recorder, tmp.root, this, "Voice note",
+            titler = {
+                // The user renames the note while recognition is still running.
+                val item = t.repository.observeAll().first().single()
+                t.repository.update(item.copy(text = "Standup notes"))
+                "Something else entirely"
+            },
+            clock = { testScheduler.currentTime },
+        )
+        vm.start()
+        vm.stopAndSave()
+        advanceUntilIdle()
+
+        assertEquals("Standup notes", t.repository.observeAll().first().single().text)
+    }
+
+    @Test
     fun discard_deletesTheFile_andSavesNothing() = scope.runTest {
         val t = TestRepo(tmp.root)
         val vm = viewModel(t)
@@ -95,6 +144,34 @@ class VoiceRecordViewModelTest {
         val vm = viewModel(TestRepo(tmp.root))
         vm.start()
         assertEquals(VoicePhase.FAILED, vm.state.phase)
+    }
+}
+
+class TitleMakerTest {
+
+    @Test
+    fun shortSentence_isUsedAsIs_withCapital() {
+        assertEquals("Call the vet about Miso", TitleMaker.fromTranscript("  call the vet   about Miso "))
+    }
+
+    @Test
+    fun longTranscript_isCutAtAWordBoundary_withEllipsis() {
+        val title = TitleMaker.fromTranscript(
+            "remember to buy oat milk and sourdough bread on the way home from work tomorrow evening",
+        )!!
+        assertEquals("Remember to buy oat milk and sourdough…", title)
+        assertTrue(title.length <= 43)
+    }
+
+    @Test
+    fun emptyOrMissingTranscript_givesNoTitle() {
+        assertEquals(null, TitleMaker.fromTranscript(null))
+        assertEquals(null, TitleMaker.fromTranscript("   "))
+    }
+
+    @Test
+    fun oneHugeWord_isStillCut() {
+        assertEquals(43, TitleMaker.fromTranscript("a".repeat(80) + " b")!!.length)
     }
 }
 

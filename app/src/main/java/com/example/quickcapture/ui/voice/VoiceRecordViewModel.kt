@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.quickcapture.audio.AudioRecorder
+import com.example.quickcapture.audio.VoiceTitler
 import com.example.quickcapture.data.ItemRepository
 import com.example.quickcapture.data.ItemType
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,8 @@ class VoiceRecordViewModel(
     private val audioDir: File,
     private val appScope: CoroutineScope,
     private val defaultTitle: String,
+    /** Suggests a name from what was said. Null turns automatic naming off. */
+    private val titler: VoiceTitler? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -72,12 +75,17 @@ class VoiceRecordViewModel(
             return
         }
         appScope.launch {
-            repository.add(
+            // Save first so the note shows up at once; the name follows a moment later.
+            val id = repository.add(
                 type = ItemType.VOICE,
                 text = defaultTitle,
                 audioPath = recorded.absolutePath,
                 audioDurationMs = duration,
-            )
+            ) ?: return@launch
+            val title = titler?.titleFor(recorded) ?: return@launch
+            val item = repository.getItem(id) ?: return@launch
+            // Leave it alone if the user renamed the note in the meantime.
+            if (item.text == defaultTitle) repository.update(item.copy(text = title))
         }
     }
 

@@ -12,6 +12,13 @@
         android:name="android.hardware.microphone"
         android:required="false" />
 
+    <!-- Lets the app find the phone's on-device speech recogniser (used to name voice notes). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".QuickCaptureApp"
         android:allowBackup="false"

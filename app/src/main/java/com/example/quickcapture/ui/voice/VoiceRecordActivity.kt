@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.quickcapture.R
 import com.example.quickcapture.appContainer
+import com.example.quickcapture.audio.OnDeviceVoiceTitler
 import com.example.quickcapture.audio.VoiceRecorder
 import com.example.quickcapture.ui.theme.CaptureTheme
 
@@ -39,6 +40,7 @@ class VoiceRecordActivity : ComponentActivity() {
                     audioDir = appContainer.audioDir,
                     appScope = appContainer.appScope,
                     defaultTitle = getString(R.string.voice_note_default),
+                    titler = OnDeviceVoiceTitler(applicationContext),
                 )
             }
         }

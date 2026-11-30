@@ -82,6 +82,15 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
 29. **Permission flow:** friendly explanation first, then the system prompt. If permanently
     denied, the dialog offers a button to app settings.
 
+29a. **Voice notes are named by on-device speech recognition only.**
+    `SpeechRecognizer.createOnDeviceSpeechRecognizer` (Android 13+) is fed the finished recording
+    through a pipe, so nothing is uploaded and the "no internet" promise holds. The note is saved
+    first as "Voice note" and renamed a moment later; if the user renames it in between, their
+    name wins. No setting: when recognition or the language model is missing it does nothing.
+29b. **The title comes from the last partial result when the final result is empty.** The Pixel
+    recogniser on Android 17 sends the words as partial results and then an empty final bundle.
+29c. **Only the first 20 seconds are transcribed**, resampled to 16 kHz mono. A title needs no more.
+
 ## Reminders
 
 30. **No `USE_EXACT_ALARM`.** Play policy limits it to alarm and calendar apps. The app declares
