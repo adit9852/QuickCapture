@@ -18,6 +18,12 @@ Free, fully offline, no account, no ads. The app does not even request the inter
 
 <br />
 
+### [⬇ Download the APK](https://github.com/adit9852/QuickCapture/releases/latest/download/QuickCapture.apk)
+
+<sub>Android 8.0 or newer · about 4.5 MB · <a href="https://github.com/adit9852/QuickCapture/releases">all releases</a></sub>
+
+<br />
+
 <img src="docs/demo.gif" width="300" alt="Demo: add a shopping item from the widget, tick it off, record a voice note, search and undo a delete" />
 
 <sub>Add from the widget → tick it off → record a voice note → search → swipe to delete and undo.
@@ -26,6 +32,14 @@ Free, fully offline, no account, no ads. The app does not even request the inter
 </div>
 
 ---
+
+## Install
+
+1. On your Android phone, open the [download link](https://github.com/adit9852/QuickCapture/releases/latest/download/QuickCapture.apk).
+2. Open the downloaded file. If Android asks, allow your browser or file manager to install apps.
+3. Tap **Install**, then add the widget (see [Add the widget](#add-the-widget)).
+
+To update later, download and install the newer APK over the old one. Your notes are kept.
 
 ## Highlights
 
@@ -156,6 +170,10 @@ git clone https://github.com/adit9852/QuickCapture.git
 cd QuickCapture
 ./gradlew :app:installDebug
 ```
+
+A signed release build needs your own `keystore.properties` in the project root
+(`storeFile`, `storePassword`, `keyAlias`, `keyPassword`); without it `assembleRelease`
+produces an unsigned APK.
 
 Or open the folder in Android Studio and press **Run**.
 

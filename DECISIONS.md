@@ -26,6 +26,16 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
    Play services and a network; bundling keeps the app fully offline. Costs about 3.9 MB.
 10. **`MediaRecorder` / `MediaPlayer`** from the platform for voice notes. No media library needed.
 
+10a. **Public app ID is `io.github.adit9852.quickcapture`.** Set before the first public release,
+    because changing it later would make the app a different app for everyone who installed it.
+    The code keeps its original package name.
+10b. **Release builds use standard whole-app shrinking.** The project template's package-scoped
+    optimisation built an APK that crashed on launch. Keep rules were added for the classes
+    WorkManager and Glance create by name; without them the release widget never left its
+    loading spinner. Both problems only show in a release build, so test that build, not debug.
+10c. **Releases are signed with a key kept outside the repository** and published as GitHub
+    Releases with a fixed file name, so the README's download link always points at the latest.
+
 ## Data
 
 11. **One `items` table** for all five types, with nullable `reminderAt`, `audioPath`,
