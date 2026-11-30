@@ -9,6 +9,7 @@ import com.example.quickcapture.data.Draft
 import com.example.quickcapture.data.DraftStore
 import com.example.quickcapture.data.ItemRepository
 import com.example.quickcapture.data.ItemType
+import com.example.quickcapture.ui.components.InkState
 import com.example.quickcapture.util.Format
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -20,6 +21,8 @@ data class QuickWriteState(
     val reminderAt: Long = 0,
     /** True when the text came back from an earlier, unsaved session. */
     val draftRestored: Boolean = false,
+    /** True while the handwriting pad is shown instead of the keyboard. */
+    val drawing: Boolean = false,
 ) {
     val canSave: Boolean get() = text.isNotBlank()
 }
@@ -37,8 +40,16 @@ class QuickWriteViewModel(
     private val drafts: DraftStore,
     private val appScope: CoroutineScope,
     requestedType: ItemType?,
+    /** Name given to a handwritten note that has no typed text. */
+    private val sketchTitle: String = "Handwritten note",
     clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
+
+    /** Strokes of the handwritten note, kept here so they survive rotation. */
+    val ink = InkState()
+
+    /** Once the user picks the keyboard by hand, a hovering pen no longer switches back. */
+    private var keyboardChosen = false
 
     var state by mutableStateOf(
         QuickWriteState(type = requestedType ?: ItemType.IDEA, reminderAt = Format.nextFullHour(clock())),
@@ -73,16 +84,38 @@ class QuickWriteViewModel(
         state = state.copy(reminderAt = at)
     }
 
-    /** Saves the item. Returns true when the dialog should close (it never waits for the write). */
-    fun save(): Boolean {
+    /** A stylus (S Pen) is hovering over or touching the dialog: bring up the handwriting pad. */
+    fun onStylusNearby() {
+        if (!state.drawing && !keyboardChosen) state = state.copy(drawing = true)
+    }
+
+    /** The Draw / Keyboard button. */
+    fun toggleDrawing() {
+        if (state.drawing) keyboardChosen = true
+        state = state.copy(drawing = !state.drawing)
+    }
+
+    /**
+     * Saves the item. Returns true when the dialog should close (it never waits for the write).
+     *
+     * @param writeSketch when the handwriting pad is showing, writes the drawing to a file and
+     *   returns its path. Typed text, if any, becomes the note's caption.
+     */
+    fun save(writeSketch: (suspend () -> String?)? = null): Boolean {
         val current = state
-        if (!current.canSave) return false
+        if (current.drawing) {
+            if (writeSketch == null || ink.isEmpty) return false
+        } else if (!current.canSave) {
+            return false
+        }
         saved = true
         appScope.launch {
+            val imagePath = if (current.drawing) writeSketch?.invoke() ?: return@launch else null
             repository.add(
                 type = current.type,
-                text = current.text,
+                text = if (imagePath != null) current.text.ifBlank { sketchTitle } else current.text,
                 reminderAt = current.reminderAt.takeIf { current.type == ItemType.REMINDER },
+                imagePath = imagePath,
             )
             drafts.clearDraft()
         }

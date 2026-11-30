@@ -37,6 +37,58 @@ class QuickWriteViewModelTest {
         QuickWriteViewModel(t.repository, drafts, this, type, clock = { 0L })
 
     @Test
+    fun stylusNearby_opensTheHandwritingPad_untilTheUserPicksTheKeyboard() = scope.runTest {
+        val vm = viewModel()
+        assertFalse(vm.state.drawing)
+
+        vm.onStylusNearby()
+        assertTrue(vm.state.drawing)
+
+        vm.toggleDrawing() // user taps the keyboard button
+        vm.onStylusNearby()
+        assertFalse("the pen must not keep stealing the keyboard", vm.state.drawing)
+    }
+
+    @Test
+    fun handwrittenNote_isSavedWithItsSketch_andADefaultName() = scope.runTest {
+        val vm = viewModel(type = ItemType.TASK)
+        vm.toggleDrawing()
+        assertFalse("nothing drawn yet", vm.save(writeSketch = { "/sketch.png" }))
+
+        vm.ink.add(1f, 1f, 0.7f)
+        vm.ink.endStroke()
+        assertTrue(vm.save(writeSketch = { "/sketch.png" }))
+
+        val item = t.repository.observeAll().first().single()
+        assertEquals("/sketch.png", item.imagePath)
+        assertEquals("Handwritten note", item.text)
+        assertEquals(ItemType.TASK, item.type)
+    }
+
+    @Test
+    fun handwrittenNote_keepsTypedTextAsCaption() = scope.runTest {
+        val vm = viewModel()
+        vm.onTextChange("Floor plan")
+        vm.toggleDrawing()
+        vm.ink.add(1f, 1f, 0.7f)
+        vm.ink.endStroke()
+        vm.save(writeSketch = { "/sketch.png" })
+
+        assertEquals("Floor plan", t.repository.observeAll().first().single().text)
+    }
+
+    @Test
+    fun handwrittenNote_isNotSaved_whenTheSketchCannotBeWritten() = scope.runTest {
+        val vm = viewModel()
+        vm.toggleDrawing()
+        vm.ink.add(1f, 1f, 0.7f)
+        vm.ink.endStroke()
+        vm.save(writeSketch = { null })
+
+        assertTrue(t.repository.observeAll().first().isEmpty())
+    }
+
+    @Test
     fun save_addsItem_clearsDraft_andClosesDialog() = scope.runTest {
         drafts.draft = Draft("old draft", ItemType.IDEA)
         val vm = viewModel()

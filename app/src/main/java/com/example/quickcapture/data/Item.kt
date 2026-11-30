@@ -31,4 +31,6 @@ data class Item(
     /** Absolute path of the recording (VOICE only). */
     val audioPath: String? = null,
     val audioDurationMs: Long? = null,
+    /** Absolute path of a handwritten sketch (PNG), for notes drawn with a stylus or finger. */
+    val imagePath: String? = null,
 )

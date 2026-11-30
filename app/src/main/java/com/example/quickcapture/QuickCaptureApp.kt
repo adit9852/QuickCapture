@@ -8,6 +8,7 @@ import com.example.quickcapture.data.AppDatabase
 import com.example.quickcapture.data.DefaultItemRepository
 import com.example.quickcapture.data.ItemRepository
 import com.example.quickcapture.data.SettingsStore
+import com.example.quickcapture.data.SketchStore
 import com.example.quickcapture.reminders.Notifications
 import com.example.quickcapture.reminders.ReminderScheduler
 import com.example.quickcapture.widget.QuickCaptureWidget
@@ -28,6 +29,8 @@ class AppContainer(private val context: Context) {
 
     val audioDir: File by lazy { File(context.filesDir, "voice").apply { mkdirs() } }
 
+    val sketchStore: SketchStore by lazy { SketchStore(File(context.filesDir, "sketches")) }
+
     val settings: SettingsStore by lazy { SettingsStore(context) }
 
     val reminderScheduler: ReminderScheduler by lazy { ReminderScheduler(context) }
@@ -37,6 +40,7 @@ class AppContainer(private val context: Context) {
             dao = AppDatabase.create(context).itemDao(),
             reminders = reminderScheduler,
             audioDir = audioDir,
+            sketchDir = sketchStore.dir,
             onChanged = { QuickCaptureWidget().updateAll(context) },
         )
     }
@@ -53,7 +57,7 @@ class QuickCaptureApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         Notifications.ensureChannel(this)
-        container.appScope.launch { container.repository.sweepOrphanAudio() }
+        container.appScope.launch { container.repository.sweepOrphanFiles() }
     }
 }
 

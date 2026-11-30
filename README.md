@@ -13,7 +13,7 @@ Free, fully offline, no account, no ads. The app does not even request the inter
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
 ![Widget](https://img.shields.io/badge/Widget-Jetpack%20Glance-6750C4)
-![Tests](https://img.shields.io/badge/tests-50%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-55%20passing-2EA043)
 ![Offline](https://img.shields.io/badge/internet%20permission-none-informational)
 
 <br />
@@ -36,6 +36,7 @@ Free, fully offline, no account, no ads. The app does not even request the inter
 | **Blends into your wallpaper** | The widget background is see-through by default, so it sits in the home screen instead of on top of it. One switch in Settings makes it solid. |
 | **Resizes properly** | From a one-row strip of buttons to a tall list of six items. Content is never clipped at any size. |
 | **Voice notes that name themselves** | Timer and live waveform while recording, playback in the app, and the note is titled from what you said, using on-device speech recognition only. |
+| **S Pen ready** | Bring a stylus near the pen dialog and it turns into a handwriting pad. Write or sketch with pressure-sensitive ink and save it as a note. Works with a finger too. |
 | **Reminders that survive** | Exact alarms when allowed, a graceful fallback when not, and rescheduling after reboot. |
 | **Never lose a thought** | Dismiss the dialog by accident and your text comes back as a draft next time. |
 | **Private by design** | Room database and audio files on the device only. No internet permission, no backup to the cloud. |
@@ -55,6 +56,12 @@ Free, fully offline, no account, no ads. The app does not even request the inter
 |:---:|:---:|:---:|:---:|
 | <img src="docs/screenshots/03_pen_dialog.png" width="200" alt="Pen quick-write dialog" /> | <img src="docs/screenshots/04_reminder.png" width="200" alt="Reminder with date and time pills" /> | <img src="docs/screenshots/05_voice_permission.png" width="200" alt="Friendly microphone explanation" /> | <img src="docs/screenshots/06_voice_recording.png" width="200" alt="Voice recording with timer and waveform" /> |
 
+### Handwriting (S Pen)
+
+| Handwriting pad | Saved note |
+|:---:|:---:|
+| <img src="docs/screenshots/14_handwriting.png" width="240" alt="Handwriting pad in the pen dialog" /> | <img src="docs/screenshots/15_handwritten_note.png" width="240" alt="Handwritten note in the list" /> |
+
 ### App
 
 | Home | Dark | Search | Edit |
@@ -71,6 +78,7 @@ Free, fully offline, no account, no ads. The app does not even request the inter
 - **Widget quick actions:** pen, mic, checkbox, cart, bell. Each opens the right capture flow with the type preselected.
 - **Recent items in the widget:** icon by type, one line of text, time. Tick tasks and shopping items in place; tap a row to open it.
 - **Full list in the app:** search, filter chips by type, pin, edit, mark done, swipe to delete with Undo. Sorted pinned first, then newest.
+- **Handwritten notes:** the pen dialog has a handwriting pad. A stylus such as the Galaxy S Pen opens it automatically when it hovers over or touches the dialog; anyone else can tap the squiggle button. Ink follows pen pressure, with undo and clear. The drawing is saved as a picture on the note, and any text typed first becomes its caption.
 - **Automatic voice note names:** after you stop recording, the phone's on-device speech recogniser turns the first words into a title ("Remember to buy oat milk…"). Audio never leaves the device. Needs Android 13+ and the speech model for your language; otherwise the note is simply called "Voice note".
 - **Reminders:** `AlarmManager` with exact alarms when permitted, inexact fallback otherwise, a **Done** button on the notification, rescheduled after reboot and app update.
 - **Settings:** theme (system, light, dark), wallpaper colours, live status of notification and alarm permissions with one-tap fixes.
@@ -117,7 +125,7 @@ flowchart LR
 |---|---|
 | UI | Kotlin, Jetpack Compose, Material 3 |
 | Widget | Jetpack Glance, `SizeMode.Responsive` |
-| Storage | Room (items), DataStore (settings, draft), app-private files (audio) |
+| Storage | Room (items), DataStore (settings, draft), app-private files (audio, sketches) |
 | Reminders | `AlarmManager`, notifications, boot receiver |
 | Audio | `MediaRecorder` / `MediaPlayer`, on-device `SpeechRecognizer` for titles |
 | DI | Manual (`AppContainer`) |
@@ -134,7 +142,7 @@ app/src/main/java/com/example/quickcapture/
   ui/quickwrite/         Floating pen dialog
   ui/voice/              Floating voice recorder
   ui/main/               Home list, item card, detail/edit, settings
-  ui/components/         Chips, icons, logo, reminder pills
+  ui/components/         Chips, icons, logo, reminder pills, ink pad
   ui/theme/              Colours, type, shapes
 ```
 
@@ -154,15 +162,15 @@ Or open the folder in Android Studio and press **Run**.
 ## Testing
 
 ```bash
-./gradlew :app:testDebugUnitTest            # 47 unit tests, no device needed
+./gradlew :app:testDebugUnitTest            # 52 unit tests, no device needed
 ./gradlew :app:connectedDebugAndroidTest    # 3 on-device tests, needs a device
 ./gradlew :app:lintDebug                    # 0 errors
 ```
 
 | Suite | Tests | Covers |
 |---|---:|---|
-| `ItemRepositoryTest` | 14 | add, sort order, done, pin, reminders, delete and restore, audio cleanup, export |
-| `QuickWriteViewModelTest` | 9 | save, blank text, draft save and restore, preselected type, reminder time |
+| `ItemRepositoryTest` | 15 | add, sort order, done, pin, reminders, delete and restore, file cleanup, handwritten notes, export |
+| `QuickWriteViewModelTest` | 13 | save, blank text, draft save and restore, preselected type, reminder time, stylus switch, handwritten notes |
 | `MainViewModelTest` | 8 | search, filters, pin, done, delete with undo, edit |
 | `VoiceRecordViewModelTest` | 7 | timer and levels, save, discard, too-short recordings, busy microphone, automatic naming |
 | `TitleMakerTest` | 4 | turning a transcript into a short title |

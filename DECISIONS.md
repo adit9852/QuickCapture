@@ -74,6 +74,26 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
     instead of scrolling sideways, so every type stays visible.
 26. **Voice is not a chip in the pen dialog.** The brief lists four chips; voice has its own mic button.
 
+## Handwriting (S Pen)
+
+26a. **S Pen support is a handwriting pad inside the pen dialog, not inside the widget.**
+    Home-screen widgets cannot receive pen strokes, and apps may not open a window when the pen
+    is pulled out. So the widget's buttons open the dialog as before, and the dialog reacts to
+    the pen.
+26b. **A stylus switches to the pad by itself.** The first hover or touch from a stylus tool
+    shows the pad. If the user then taps the keyboard button, the pen stops switching back for
+    that session, so the two never fight.
+26c. **The pad works on every phone, with a finger too** (squiggle button). No Samsung SDK and
+    no device check: the standard Android stylus events are enough, and nothing breaks elsewhere.
+26d. **Ink is saved as a picture, not converted to text.** Handwriting recognition needs a
+    downloaded model, which would break the offline, no-internet promise. Samsung's own
+    "S Pen to text" still works in the normal text field for people who want text.
+26e. **A handwritten note is a normal item with a picture.** It keeps its type (so it can be a
+    task or a reminder), shows the drawing in the list and detail, and is named
+    "Handwritten note" unless text was typed first. Database version 2 adds one column with a
+    migration; existing notes are untouched.
+26f. **An unfinished drawing is not kept as a draft.** Only typed text is.
+
 ## Voice notes
 
 27. **Recording happens in a dialog activity, not a foreground service.** If you leave the dialog,

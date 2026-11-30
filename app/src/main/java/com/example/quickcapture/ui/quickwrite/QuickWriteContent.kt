@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,14 +38,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.quickcapture.R
 import com.example.quickcapture.data.ItemType
+import com.example.quickcapture.ui.components.InkPad
+import com.example.quickcapture.ui.components.InkState
+import com.example.quickcapture.ui.components.QcIcon
 import com.example.quickcapture.ui.components.ReminderPills
 import com.example.quickcapture.ui.components.TypeChip
 import com.example.quickcapture.ui.theme.CaptureColors
@@ -55,6 +62,7 @@ private val WRITE_TYPES = listOf(ItemType.IDEA, ItemType.TASK, ItemType.SHOPPING
 object QuickWriteTags {
     const val FIELD = "quick_write_field"
     const val SAVE = "quick_write_save"
+    const val DRAW = "quick_write_draw"
 }
 
 /**
@@ -70,9 +78,20 @@ fun QuickWriteContent(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    ink: InkState = remember { InkState() },
+    onToggleDrawing: () -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Keyboard for typing, no keyboard for handwriting. Runs on open and on every switch.
+    LaunchedEffect(state.drawing) {
+        if (state.drawing) {
+            keyboard?.hide()
+        } else {
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
 
     // The field keeps its own cursor. When text arrives from outside (a restored draft),
     // the cursor goes to the end so the user can carry on typing.
@@ -100,7 +119,19 @@ fun QuickWriteContent(
             contentColor = CaptureColors.Text,
         ) {
             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BasicTextField(
+                if (state.drawing) {
+                    if (state.text.isNotBlank()) {
+                        // Text typed before switching stays with the note as its caption.
+                        Text(
+                            state.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CaptureColors.Hint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    InkPad(state = ink, modifier = Modifier.fillMaxWidth().height(220.dp))
+                } else BasicTextField(
                     value = field,
                     onValueChange = {
                         field = it
@@ -146,7 +177,15 @@ fun QuickWriteContent(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (state.draftRestored) {
+                    // Switch between typing and handwriting. A stylus switches to handwriting by itself.
+                    IconButton(onClick = onToggleDrawing, modifier = Modifier.testTag(QuickWriteTags.DRAW)) {
+                        QcIcon(
+                            if (state.drawing) R.drawable.ic_keyboard else R.drawable.ic_draw,
+                            stringResource(if (state.drawing) R.string.cd_use_keyboard else R.string.cd_use_pen),
+                            tint = CaptureColors.ChipIdleText,
+                        )
+                    }
+                    if (state.draftRestored && !state.drawing) {
                         Text(
                             stringResource(R.string.draft_restored),
                             style = MaterialTheme.typography.labelMedium,
@@ -156,7 +195,7 @@ fun QuickWriteContent(
                     Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onSave,
-                        enabled = state.canSave,
+                        enabled = if (state.drawing) !ink.isEmpty else state.canSave,
                         modifier = Modifier.heightIn(min = 48.dp).testTag(QuickWriteTags.SAVE),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(

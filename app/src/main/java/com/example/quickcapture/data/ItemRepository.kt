@@ -18,13 +18,17 @@ interface ItemRepository {
     fun observeItem(id: Long): Flow<Item?>
     suspend fun getItem(id: Long): Item?
 
-    /** Adds an item and returns its id. Blank text is rejected (returns null) unless it is a voice note. */
+    /**
+     * Adds an item and returns its id. Blank text is rejected (returns null) unless the item
+     * carries a recording or a handwritten sketch.
+     */
     suspend fun add(
         type: ItemType,
         text: String,
         reminderAt: Long? = null,
         audioPath: String? = null,
         audioDurationMs: Long? = null,
+        imagePath: String? = null,
     ): Long?
 
     /** Saves edits to text, type, reminder time and done state. */
@@ -34,17 +38,17 @@ interface ItemRepository {
     suspend fun setPinned(id: Long, pinned: Boolean)
     suspend fun markReminderNotified(id: Long)
 
-    /** Removes the row and returns it so the caller can offer Undo. The audio file is kept. */
+    /** Removes the row and returns it so the caller can offer Undo. Its files are kept. */
     suspend fun delete(id: Long): Item?
 
     /** Puts back an item returned by [delete]. */
     suspend fun restore(item: Item)
 
-    /** Deletes the recording of an item whose delete was not undone. */
-    suspend fun discardAudio(item: Item)
+    /** Deletes the recording and sketch of an item whose delete was not undone. */
+    suspend fun discardFiles(item: Item)
 
-    /** Removes recordings that no item points to (e.g. after process death during Undo). */
-    suspend fun sweepOrphanAudio()
+    /** Removes recordings and sketches that no item points to (e.g. after process death during Undo). */
+    suspend fun sweepOrphanFiles()
 
     suspend fun pendingReminders(): List<Item>
 
@@ -61,6 +65,7 @@ class DefaultItemRepository(
     private val dao: ItemDao,
     private val reminders: ReminderScheduling,
     private val audioDir: File,
+    private val sketchDir: File? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val formatTime: (Long) -> String = { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) },
     private val onChanged: suspend () -> Unit = {},
@@ -77,9 +82,10 @@ class DefaultItemRepository(
         reminderAt: Long?,
         audioPath: String?,
         audioDurationMs: Long?,
+        imagePath: String?,
     ): Long? {
         val clean = text.trim()
-        if (clean.isEmpty() && type != ItemType.VOICE) return null
+        if (clean.isEmpty() && type != ItemType.VOICE && imagePath == null) return null
         val now = clock()
         val item = Item(
             type = type,
@@ -88,6 +94,7 @@ class DefaultItemRepository(
             reminderAt = reminderAt.takeIf { type == ItemType.REMINDER },
             audioPath = audioPath.takeIf { type == ItemType.VOICE },
             audioDurationMs = audioDurationMs.takeIf { type == ItemType.VOICE },
+            imagePath = imagePath,
         )
         val id = dao.insert(item)
         syncReminder(item.copy(id = id))
@@ -150,14 +157,16 @@ class DefaultItemRepository(
         onChanged()
     }
 
-    override suspend fun discardAudio(item: Item) {
+    override suspend fun discardFiles(item: Item) {
         item.audioPath?.let { File(it).delete() }
+        item.imagePath?.let { File(it).delete() }
     }
 
-    override suspend fun sweepOrphanAudio() {
-        val files = audioDir.listFiles() ?: return
-        val used = dao.getAll().mapNotNull { it.audioPath }.toSet()
-        // Leave very fresh files alone: a recording may be in progress.
+    override suspend fun sweepOrphanFiles() {
+        val files = listOfNotNull(audioDir, sketchDir).flatMap { it.listFiles()?.toList().orEmpty() }
+        if (files.isEmpty()) return
+        val used = dao.getAll().flatMap { listOfNotNull(it.audioPath, it.imagePath) }.toSet()
+        // Leave very fresh files alone: a recording or a save may be in progress.
         val cutoff = clock() - ORPHAN_GRACE_MS
         files.filter { it.absolutePath !in used && it.lastModified() < cutoff }.forEach { it.delete() }
     }
@@ -178,6 +187,7 @@ class DefaultItemRepository(
                     append(item.text.ifBlank { "(no text)" })
                     item.reminderAt?.let { append(" (remind: ").append(formatTime(it)).append(')') }
                     item.audioDurationMs?.let { append(" (audio ").append(it / 1000).append("s)") }
+                    if (item.imagePath != null) append(" (handwritten)")
                     append(" - ").append(formatTime(item.createdAt)).append('\n')
                 }
             }

@@ -53,8 +53,14 @@ class QuickWriteFlowTest {
         compose.onNodeWithTag(QuickWriteTags.SAVE).assertIsNotEnabled()
 
         compose.onNodeWithTag(QuickWriteTags.FIELD).performTextInput("Oat milk")
-        compose.onNodeWithText("Shopping").performClick()
-        compose.onNodeWithText("Shopping").assertIsSelected() // looked up again so the click has settled
+        // The keyboard slides in while the card moves up, so a tap can land where the chip no longer is.
+        // Tap until it registers.
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onNodeWithText("Shopping").performClick()
+            compose.waitForIdle()
+            state.type == ItemType.SHOPPING
+        }
+        compose.onNodeWithText("Shopping").assertIsSelected()
         compose.onNodeWithTag(QuickWriteTags.SAVE).assertIsEnabled().performClick()
 
         assertEquals("Oat milk", saved?.text)

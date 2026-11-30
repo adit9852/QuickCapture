@@ -53,6 +53,15 @@
     <string name="draft_restored">Draft restored</string>
     <string name="pick_time">Pick a time</string>
 
+    <string name="sketch_default">Handwritten note</string>
+    <string name="ink_hint">Write or draw here</string>
+    <string name="cd_ink_pad">Handwriting pad</string>
+    <string name="cd_ink_undo">Undo last stroke</string>
+    <string name="cd_ink_clear">Clear drawing</string>
+    <string name="cd_use_pen">Write by hand</string>
+    <string name="cd_use_keyboard">Use the keyboard</string>
+    <string name="cd_sketch">Handwritten note</string>
+
     <!-- Voice recorder -->
     <string name="voice_note_default">Voice note</string>
     <string name="voice_title_hint">Name this voice note</string>

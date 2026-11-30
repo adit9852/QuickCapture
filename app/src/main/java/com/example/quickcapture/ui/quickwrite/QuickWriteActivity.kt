@@ -6,15 +6,19 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.quickcapture.R
 import com.example.quickcapture.appContainer
+import com.example.quickcapture.ui.components.InkMaxStroke
 import com.example.quickcapture.data.ItemType
 import com.example.quickcapture.ui.theme.CaptureTheme
 
@@ -32,6 +36,7 @@ class QuickWriteActivity : ComponentActivity() {
                     drafts = appContainer.settings,
                     appScope = appContainer.appScope,
                     requestedType = requestedType(intent),
+                    sketchTitle = getString(R.string.sketch_default),
                 )
             }
         }
@@ -51,6 +56,7 @@ class QuickWriteActivity : ComponentActivity() {
         setContent {
             CaptureTheme {
                 val state = viewModel.state
+                val maxStrokePx = with(LocalDensity.current) { InkMaxStroke.toPx() }
                 LaunchedEffect(state.type) {
                     if (state.type == ItemType.REMINDER) askForNotificationsOnce()
                 }
@@ -59,11 +65,36 @@ class QuickWriteActivity : ComponentActivity() {
                     onTextChange = viewModel::onTextChange,
                     onTypeChange = viewModel::onTypeChange,
                     onReminderChange = viewModel::onReminderChange,
-                    onSave = { if (viewModel.save()) finish() },
+                    ink = viewModel.ink,
+                    onToggleDrawing = viewModel::toggleDrawing,
+                    onSave = { if (save(maxStrokePx)) finish() },
                     onDismiss = ::finish,
                 )
             }
         }
+    }
+
+    /** Saves typed text, or the drawing when the handwriting pad is showing. */
+    private fun save(maxStrokePx: Float): Boolean {
+        if (!viewModel.state.drawing) return viewModel.save()
+        val bitmap = viewModel.ink.toBitmap(maxStrokePx) ?: return false
+        return viewModel.save(writeSketch = { appContainer.sketchStore.save(bitmap) })
+    }
+
+    // A stylus near the screen (hover) or on it (touch) switches the dialog to the handwriting pad.
+    // On a Galaxy S with an S Pen this means: tap the widget with the pen and just start writing.
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        noticeStylus(event)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        noticeStylus(event)
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun noticeStylus(event: MotionEvent) {
+        if (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) viewModel.onStylusNearby()
     }
 
     override fun onNewIntent(intent: Intent) {

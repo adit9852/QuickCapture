@@ -90,9 +90,9 @@ class MainViewModel(
         viewModelScope.launch { repository.restore(item) }
     }
 
-    /** The Undo window has passed: the recording (if any) can go too. */
+    /** The Undo window has passed: the recording or sketch (if any) can go too. */
     fun confirmDelete(item: Item) {
-        appScope.launch { repository.discardAudio(item) }
+        appScope.launch { repository.discardFiles(item) }
     }
 
     /** Saves edits from the detail screen. Runs on the app scope because the screen closes at once. */

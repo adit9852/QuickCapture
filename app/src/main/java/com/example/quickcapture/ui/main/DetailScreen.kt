@@ -54,6 +54,7 @@ import com.example.quickcapture.data.Item
 import com.example.quickcapture.data.ItemType
 import com.example.quickcapture.ui.components.QcIcon
 import com.example.quickcapture.ui.components.ReminderPills
+import com.example.quickcapture.ui.components.SketchImage
 import com.example.quickcapture.ui.components.TypeChip
 import com.example.quickcapture.ui.theme.LocalTypeColors
 import com.example.quickcapture.util.Format
@@ -109,7 +110,7 @@ private fun DetailEditor(
     var reminderAt by rememberSaveable { mutableLongStateOf(original.reminderAt ?: Format.nextFullHour()) }
 
     val isVoice = original.type == ItemType.VOICE
-    val canSave = isVoice || text.isNotBlank()
+    val canSave = isVoice || original.imagePath != null || text.isNotBlank()
 
     fun saveAndClose() {
         val edited = original.copy(
@@ -163,6 +164,10 @@ private fun DetailEditor(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EDIT_TYPES.forEach { TypeChip(type = it, selected = type == it, onClick = { type = it }) }
                 }
+            }
+
+            original.imagePath?.let { path ->
+                SketchImage(path = path, contentDescription = stringResource(R.string.cd_sketch))
             }
 
             BasicTextField(

@@ -138,7 +138,7 @@ class ItemRepositoryTest {
 
         val removed = t.repository.delete(id)!!
         assertTrue("file must survive for Undo", audio.exists())
-        t.repository.discardAudio(removed)
+        t.repository.discardFiles(removed)
         assertFalse(audio.exists())
     }
 
@@ -152,11 +152,27 @@ class ItemRepositoryTest {
         t.repository.add(ItemType.VOICE, "", audioPath = used.absolutePath, audioDurationMs = 1_000)
         t.now = System.currentTimeMillis()
 
-        t.repository.sweepOrphanAudio()
+        t.repository.sweepOrphanFiles()
 
         assertTrue(used.exists())
         assertFalse(orphan.exists())
         assertTrue("a recording in progress must not be swept", fresh.exists())
+    }
+
+    @Test
+    fun handwrittenNote_canBeSavedWithoutText_andItsSketchIsCleanedUp() = runTest {
+        val dir = tmp.newFolder("sketches")
+        val sketch = File(dir, "s.png").apply { writeText("x") }
+        val t = TestRepo()
+        assertNull("blank text alone is still rejected", t.repository.add(ItemType.IDEA, " "))
+
+        val id = t.repository.add(ItemType.IDEA, "Handwritten note", imagePath = sketch.absolutePath)!!
+        assertEquals(sketch.absolutePath, t.repository.getItem(id)!!.imagePath)
+
+        val removed = t.repository.delete(id)!!
+        assertTrue("sketch must survive for Undo", sketch.exists())
+        t.repository.discardFiles(removed)
+        assertFalse(sketch.exists())
     }
 
     @Test

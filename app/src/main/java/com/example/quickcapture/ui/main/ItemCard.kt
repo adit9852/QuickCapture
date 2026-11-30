@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +35,7 @@ import com.example.quickcapture.audio.Playback
 import com.example.quickcapture.data.Item
 import com.example.quickcapture.data.ItemType
 import com.example.quickcapture.ui.components.QcIcon
+import com.example.quickcapture.ui.components.SketchImage
 import com.example.quickcapture.ui.components.TypeBadge
 import com.example.quickcapture.ui.theme.LocalTypeColors
 import com.example.quickcapture.util.Format
@@ -121,6 +123,14 @@ fun ItemCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                item.imagePath?.let { path ->
+                    SketchImage(
+                        path = path,
+                        contentDescription = stringResource(R.string.cd_sketch),
+                        // Width-limited so the picture keeps its shape and never grows taller than a few lines.
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp).widthIn(max = 280.dp),
+                    )
+                }
                 if (isThisPlaying) {
                     LinearProgressIndicator(
                         progress = { playback.progress },
