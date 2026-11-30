@@ -59,6 +59,7 @@ fun SettingsScreen(
     settings: AppSettings,
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
+    onTranslucentWidget: (Boolean) -> Unit,
     exportText: suspend () -> String,
     onBack: () -> Unit,
 ) {
@@ -126,6 +127,15 @@ fun SettingsScreen(
                         onChange = onDynamicColor,
                     )
                 }
+            }
+
+            Card {
+                SwitchRow(
+                    title = stringResource(R.string.settings_translucent),
+                    body = stringResource(R.string.settings_translucent_body),
+                    checked = settings.translucentWidget,
+                    onChange = onTranslucentWidget,
+                )
             }
 
             SectionTitle(stringResource(R.string.settings_reminders))

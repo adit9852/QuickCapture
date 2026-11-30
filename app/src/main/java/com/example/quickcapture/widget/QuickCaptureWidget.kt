@@ -81,7 +81,7 @@ class QuickCaptureWidget : GlanceAppWidget() {
             val items by recent.collectAsState(initialItems)
             val settings by container.settings.settings.collectAsState(initialSettings)
             WidgetTheme(settings) {
-                WidgetContent(items)
+                WidgetContent(items, settings)
             }
         }
     }
@@ -145,16 +145,24 @@ private fun WidgetTheme(settings: AppSettings, content: @Composable () -> Unit) 
 }
 
 @Composable
-private fun WidgetContent(items: List<Item>) {
+private fun WidgetContent(items: List<Item>, settings: AppSettings) {
     val context = LocalContext.current
     val size = LocalSize.current
     val rows = WidgetLayout.rowsFor(size.height)
+    // Wallpaper colours exist from Android 12, which is also where cornerRadius() works.
+    val dynamic = settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
-            .rounded(GlanceTheme.colors.widgetBackground, 28.dp)
+            .then(
+                when {
+                    !settings.translucentWidget -> GlanceModifier.rounded(GlanceTheme.colors.widgetBackground, 28.dp)
+                    dynamic -> GlanceModifier.background(R.color.widget_bg_translucent).cornerRadius(28.dp)
+                    else -> GlanceModifier.rounded(WidgetColors.translucentFallback, 28.dp)
+                },
+            )
             .padding(WidgetLayout.PADDING),
         verticalAlignment = if (rows == 0) Alignment.CenterVertically else Alignment.Top,
     ) {
@@ -164,7 +172,7 @@ private fun WidgetContent(items: List<Item>) {
             if (items.isEmpty()) {
                 EmptyRow(context)
             } else {
-                items.take(rows).forEach { ItemRow(context, it) }
+                items.take(rows).forEach { ItemRow(context, it, settings.translucentWidget) }
             }
         }
     }
@@ -216,7 +224,7 @@ private fun ActionRow(context: Context, width: Dp) {
 }
 
 @Composable
-private fun ItemRow(context: Context, item: Item) {
+private fun ItemRow(context: Context, item: Item, translucent: Boolean) {
     val textColor = if (item.done) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
     Row(
         modifier = GlanceModifier
@@ -271,7 +279,12 @@ private fun ItemRow(context: Context, item: Item) {
             text = Format.short(context, item.reminderAt ?: item.createdAt),
             modifier = GlanceModifier.padding(start = 8.dp, end = 6.dp),
             maxLines = 1,
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(
+                // Over a see-through background the softer grey can get lost in the wallpaper.
+                color = if (translucent) GlanceTheme.colors.onSurface else GlanceTheme.colors.onSurfaceVariant,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            ),
         )
     }
 }

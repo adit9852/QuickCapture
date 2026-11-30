@@ -33,6 +33,7 @@ Free, fully offline, no account, no ads. The app does not even request the inter
 |---|---|
 | **One-tap capture** | Pen, mic, checkbox, cart and bell buttons sit on the home screen. The pen opens a small black floating dialog with the keyboard already up. |
 | **A widget that does things** | Shows your latest items, lets you tick off tasks and shopping items in place, and refreshes in under a second. |
+| **Blends into your wallpaper** | The widget background is see-through by default, so it sits in the home screen instead of on top of it. One switch in Settings makes it solid. |
 | **Resizes properly** | From a one-row strip of buttons to a tall list of six items. Content is never clipped at any size. |
 | **Voice notes** | Timer and live waveform while recording, playback with progress in the app. |
 | **Reminders that survive** | Exact alarms when allowed, a graceful fallback when not, and rescheduling after reboot. |

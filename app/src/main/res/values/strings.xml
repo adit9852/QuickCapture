@@ -90,6 +90,8 @@
     <string name="theme_dark">Dark</string>
     <string name="settings_dynamic">Use wallpaper colours</string>
     <string name="settings_dynamic_body">Match the app and widget to your wallpaper (Material You).</string>
+    <string name="settings_translucent">See-through widget</string>
+    <string name="settings_translucent_body">Let your wallpaper show through the widget background.</string>
     <string name="settings_reminders">Reminders</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_on">On. Reminders will show a notification.</string>

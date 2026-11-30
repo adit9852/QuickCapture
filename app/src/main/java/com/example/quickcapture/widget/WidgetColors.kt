@@ -15,6 +15,17 @@ object WidgetColors {
 
     val fallback = ColorProviders(light = LightColors, dark = DarkColors)
 
+    /**
+     * See-through widget background for the pastel palette. It keeps the theme's colour but
+     * lets the wallpaper show, so the widget sits in the home screen instead of on it.
+     * (With wallpaper colours the same thing comes from R.color.widget_bg_translucent,
+     * which the launcher resolves for day and night.)
+     */
+    val translucentFallback: ColorProvider = ColorProvider(
+        day = LightColors.surface.copy(alpha = 0.6f),
+        night = DarkColors.surface.copy(alpha = 0.5f),
+    )
+
     fun container(type: ItemType): ColorProvider =
         ColorProvider(day = LightTypeColors.of(type).container, night = DarkTypeColors.of(type).container)
 

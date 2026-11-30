@@ -16,6 +16,8 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
+    /** Widget background lets the wallpaper show through. */
+    val translucentWidget: Boolean = true,
 )
 
 /** Unsaved text from the pen dialog. */
@@ -37,6 +39,7 @@ class SettingsStore(private val context: Context) : DraftStore {
         AppSettings(
             themeMode = prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM,
             dynamicColor = prefs[DYNAMIC] ?: true,
+            translucentWidget = prefs[TRANSLUCENT] ?: true,
         )
     }
 
@@ -46,6 +49,10 @@ class SettingsStore(private val context: Context) : DraftStore {
 
     suspend fun setDynamicColor(enabled: Boolean) {
         context.dataStore.edit { it[DYNAMIC] = enabled }
+    }
+
+    suspend fun setTranslucentWidget(enabled: Boolean) {
+        context.dataStore.edit { it[TRANSLUCENT] = enabled }
     }
 
     override suspend fun loadDraft(): Draft? {
@@ -73,6 +80,7 @@ class SettingsStore(private val context: Context) : DraftStore {
     private companion object {
         val THEME = stringPreferencesKey("theme_mode")
         val DYNAMIC = booleanPreferencesKey("dynamic_color")
+        val TRANSLUCENT = booleanPreferencesKey("translucent_widget")
         val DRAFT_TEXT = stringPreferencesKey("draft_text")
         val DRAFT_TYPE = stringPreferencesKey("draft_type")
     }

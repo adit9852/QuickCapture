@@ -20,6 +20,8 @@ import com.example.quickcapture.appContainer
 import com.example.quickcapture.ui.quickwrite.QuickWriteActivity
 import com.example.quickcapture.ui.theme.QuickCaptureTheme
 import com.example.quickcapture.ui.voice.VoiceRecordActivity
+import com.example.quickcapture.widget.QuickCaptureWidget
+import androidx.glance.appwidget.updateAll
 
 /** The main app: the full list, item detail and settings. */
 class MainActivity : ComponentActivity() {
@@ -28,7 +30,11 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { MainViewModel(appContainer.repository, appContainer.appScope) } }
     }
     private val settingsViewModel: SettingsViewModel by viewModels {
-        viewModelFactory { initializer { SettingsViewModel(appContainer.settings) } }
+        viewModelFactory {
+            initializer {
+                SettingsViewModel(appContainer.settings, refreshWidget = { QuickCaptureWidget().updateAll(applicationContext) })
+            }
+        }
     }
 
     /** Item to open, set by a tap on a widget row or a reminder notification. */
@@ -71,6 +77,7 @@ class MainActivity : ComponentActivity() {
                             settings = current,
                             onThemeMode = settingsViewModel::setThemeMode,
                             onDynamicColor = settingsViewModel::setDynamicColor,
+                            onTranslucentWidget = settingsViewModel::setTranslucentWidget,
                             exportText = viewModel::exportText,
                             onBack = { showSettings = false },
                         )
