@@ -73,6 +73,24 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
     transparent was rejected: item text would sit straight on the wallpaper and become unreadable
     on busy pictures. The time stamps switch to the stronger text colour in this mode.
 
+22b. **Widget pictures are a small bitmap plus a veil.** The background can be the plain theme
+    colour, one of six soft colour washes, or the user's own photo. Glance has no image
+    transparency or blur, so both are baked into the bitmap: the photo is blurred by hand (three
+    box blurs) and, when the widget is see-through, drawn at 86% so the wallpaper still hints
+    through. A veil in the theme colour sits between picture and content. That veil, not the
+    picture, is what keeps the notes readable: 50% (light) / 56% (dark) over a photo, which can
+    be any colour, and 22% / 62% over the built-in washes, which are all light on purpose.
+22c. **The built-in pictures are drawn in code**, not shipped as image files: a diagonal gradient
+    with three glows. No licence questions, no APK weight, and they fit the pastel look.
+22d. **The picture sent to the launcher is small** (180 px blurred, 720 px sharp, 240 px for a
+    wash). It crosses to another process on every widget update, and the launcher limits how
+    much bitmap memory a widget may use. The same bitmap object is reused for all 16 layouts.
+22e. **The photo is copied into the app** (scaled to 1080 px) when it is picked, through the
+    system photo picker. No storage permission, and the widget keeps working if the original
+    is deleted. It is centre-cropped; there is no crop screen.
+22f. **Android 8 to 11 get corners cut into the picture itself**, at the widget's real size,
+    because those versions cannot clip a widget. Not tried on a device that old.
+
 ## Quick-write dialog
 
 23. **Translucent activity with its own task affinity** and `excludeFromRecents`, so it floats over
@@ -103,6 +121,77 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
     "Handwritten note" unless text was typed first. Database version 2 adds one column with a
     migration; existing notes are untouched.
 26f. **An unfinished drawing is not kept as a draft.** Only typed text is.
+
+## Photos on notes
+
+26g. **Photos are a list on the item, not a new item type.** Any note, task, reminder or voice
+    note can carry photos. Database version 3 adds one text column (one path per line) with a
+    migration; existing notes are untouched.
+26h. **No camera and no storage permission.** The camera button hands the system camera app a
+    file to write into (through a `FileProvider` that exposes one cache folder); the gallery
+    button opens the system photo picker, which only shares what the user taps.
+26i. **Photos are copied in and scaled to 2048 px** (JPEG, turned upright from EXIF). A note
+    keeps its pictures when the gallery is cleaned up, and a 12 MP shot takes about a tenth of
+    the space. 2048 px keeps a photographed page readable when zoomed.
+26j. **A photo's file is deleted when it leaves its note**: on save after removing it, when a
+    deleted note's Undo runs out, and when the pen dialog is closed without saving. The
+    start-up sweep for orphaned files covers the rest (for example a crash in between).
+26k. **No image library.** A 40-line loader (sampled decode, memory cache) is enough for
+    thumbnails and a zoomable viewer.
+26l. **Photos in the pen dialog are not part of the draft.** Like a drawing, they are dropped
+    when the dialog is closed without saving. Going to the camera or the gallery does not count
+    as closing.
+26u. **Save waits for photos that are still being copied in.** Copying up to ten pictures takes
+    a moment; a spinner tile shows it and Save stays off until it is done, so a quick tap cannot
+    save the note without them. Copies that arrive after the dialog was closed or saved are
+    deleted, and a copy run that is cut short removes what it had made.
+26v. **Attached photos survive the app being closed behind the camera.** Camera apps are heavy,
+    so the system may end QuickCapture while one is open. The pen dialog keeps its photo list
+    in the saved instance state, the editor in saved Compose state. A photo whose file is gone
+    by then (the start-up sweep removes unowned files older than ten minutes) is dropped
+    instead of being saved as an empty frame.
+26y. **A note forgets photos whose files are gone.** If the phone loses power seconds after a
+    save, the database can fall back to the state before it while the photos that save removed
+    are already deleted; the note then lists pictures that no longer exist and shows blank
+    tiles. The start-up tidy-up takes such photos off the note (and removes a note that had
+    nothing else). Found by switching the emulator off straight after a save. Syncing the
+    database to disk on every save would also close the gap but makes every save slower.
+
+## Writing help (on-device AI)
+
+26m. **"Fix mistakes" and "Summarise" run on the phone's own model** (Gemini Nano, through ML
+    Kit's GenAI proofreading and summarisation APIs). A cloud model would have been easier to
+    make work everywhere, but it needs the internet permission and sends notes to a server,
+    which is exactly what this app promises not to do.
+26n. **The app still has no internet permission.** ML Kit brings a usage-statistics uploader;
+    the manifest removes its `INTERNET` permission and its three components, so there is
+    nothing left that could send anything. If the phone has to fetch the model, the system
+    service (AICore) does that, not the app.
+26o. **Only some phones have the model** (recent Pixel and Galaxy flagships, and a few others).
+    Everywhere else the buttons do not appear, and Settings says why. No fallback: a worse
+    feature that breaks the promise is not a fallback.
+26p. **The proofreader takes about 256 tokens**, so a long note is cut into pieces of up to 600
+    characters at line breaks and sentence ends, corrected piece by piece, and put back together
+    with its spacing untouched. A "correction" that is much shorter or longer than its piece is
+    thrown away, because then the model did something other than proofread.
+26q. **Nothing changes without a tap.** The result opens in a sheet first; applying it shows an
+    Undo, because the editor saves on back and the old text would otherwise be gone.
+26r. **Languages:** proofreading in English, Japanese, German, French, Italian, Spanish and
+    Korean; summaries in English, Japanese and Korean. The phone's language picks one, English
+    otherwise.
+26s. **Release keep rule for ML Kit.** Its parts are created by name with a no-argument
+    constructor that the shrinker removed. Again only visible in a release build.
+26t. **Not tried with a real model.** The emulator has no Gemini Nano, so what was tested is:
+    the text cutting and tidying (unit tests), the "not available" path on the emulator, and
+    that the release build starts ML Kit without errors. The model's answers themselves were
+    not seen. Try it on a supported phone before a release.
+26w. **A busy model is asked again**, up to three times with growing pauses, because a note of
+    many lines is many requests in a row. Japanese and Korean are cut into 200-character
+    pieces, since there a character is roughly a token. If the model ends without an answer
+    the sheet says it did not work rather than spinning.
+26x. **Writing help does not survive rotation.** A running request is dropped and its sheet
+    closes; tap the button again. The Undo after applying a suggestion is lost the same way.
+    Left as it is: the request takes a second or two.
 
 ## Voice notes
 
@@ -138,6 +227,22 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
 34. **Export all as text** uses the system share sheet (plain text). No storage permission.
 35. **Quick-settings tile "Quick add"** opens the pen dialog.
 
+## Look of the main app
+
+35a. **Soft glows instead of flat ground.** Home and the note screen draw three radial
+    gradients at the top (theme and type pastels), the same idea as the widget's colour
+    washes. Drawn in code, no image, and sized from the width up to a phone's so a tablet is
+    not flooded with colour. The note screen's glow takes the colour of the note's type.
+    Settings has the same glows but fainter, since it is a screen for reading.
+35b. **Screens fade into each other, and Home remembers where it was.** Still three screens
+    and saved state, no navigation library; `AnimatedContent` does the fade and a saveable
+    state holder keeps Home's scroll position and search while a note is open. Only Home is
+    kept: an editor that came back with old text would save it over newer changes.
+35c. **Pinned notes get their own label** ("Pinned", then "Others") only when both groups are
+    on screen, so a short or filtered list is not broken up for nothing.
+35d. **Card photos are sized by how many there are** (one wide, two side by side, three squares)
+    rather than fixed small squares, so a photo note looks like one in the list.
+
 ## Testing
 
 36. **Repository tests use a fake DAO** on the plain JVM. Fast and independent of Robolectric's
@@ -149,3 +254,13 @@ Non-obvious choices made while building QuickCapture, with the reason for each.
     permission flow and recording, playback, swipe-delete with Undo, reminder notification with
     Done, settings status rows, dark mode. Not checked there: real microphone audio (the emulator
     ran without audio), reboot rescheduling, Android 8-11 widget corners, the quick-settings tile.
+39. **A second reader for the new features.** The widget pictures, photos and writing help were
+    read through once more by an independent reviewer before release. It found, among smaller
+    things, that a thumbnail kept showing the old picture after a photo was removed from the
+    row (so the wrong one could be removed next); fixed, with the fixes listed under 26u-26w.
+40. **Second manual pass after the new look (5 Dec 2026).** Pixel 10a emulator, release build,
+    light and dark: photos from the gallery in the pen dialog and in the editor, removing
+    photos, the photo viewer, pinning, widget photo from Settings, all three screens. The three
+    on-device tests were run on the Pixel Tablet emulator (Android 17), where the home screen
+    was also checked on the wide display. Not checked in this pass: writing help with a real
+    model (no Gemini Nano on the emulator), taking a photo with the camera, Android 8-11.

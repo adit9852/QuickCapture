@@ -1,7 +1,9 @@
 package com.example.quickcapture.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.TypeConverter
 
 /** The five kinds of thing a user can capture. */
 enum class ItemType {
@@ -33,4 +35,15 @@ data class Item(
     val audioDurationMs: Long? = null,
     /** Absolute path of a handwritten sketch (PNG), for notes drawn with a stylus or finger. */
     val imagePath: String? = null,
+    /** Absolute paths of the photos attached to the note, in the order they were added. */
+    @ColumnInfo(defaultValue = "") val photos: List<String> = emptyList(),
 )
+
+/** Stores the photo list in one text column, one path per line. */
+class ItemConverters {
+    @TypeConverter
+    fun photosToText(photos: List<String>): String = photos.joinToString("\n")
+
+    @TypeConverter
+    fun textToPhotos(text: String): List<String> = if (text.isEmpty()) emptyList() else text.split('\n')
+}

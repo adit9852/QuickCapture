@@ -4,6 +4,7 @@ import com.example.quickcapture.data.ItemType
 import com.example.quickcapture.ui.main.Filter
 import com.example.quickcapture.ui.main.HomeUiState
 import com.example.quickcapture.ui.main.MainViewModel
+import com.example.quickcapture.ui.main.greetingRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -84,6 +85,27 @@ class MainViewModelTest {
         vm.setFilter(Filter.IDEAS)
         assertTrue(vm.uiState.value.items.isEmpty())
         assertFalse("no results is not the same as an empty database", vm.uiState.value.isEmpty)
+    }
+
+    @Test
+    fun total_countsEverything_whateverTheFilter() = scope.runTest {
+        seed()
+        val vm = viewModel()
+        vm.setFilter(Filter.TASKS)
+        assertEquals(1, vm.uiState.value.items.size)
+        assertEquals(3, vm.uiState.value.total)
+    }
+
+    @Test
+    fun greeting_followsTheHour() {
+        assertEquals(R.string.greeting_evening, greetingRes(0))
+        assertEquals(R.string.greeting_evening, greetingRes(4))
+        assertEquals(R.string.greeting_morning, greetingRes(5))
+        assertEquals(R.string.greeting_morning, greetingRes(11))
+        assertEquals(R.string.greeting_afternoon, greetingRes(12))
+        assertEquals(R.string.greeting_afternoon, greetingRes(16))
+        assertEquals(R.string.greeting_evening, greetingRes(17))
+        assertEquals(R.string.greeting_evening, greetingRes(23))
     }
 
     @Test

@@ -91,6 +91,10 @@ All sizes are `sp` and scale with the system font size.
 | share    | `M12 15V4` `M8 8l4-4 4 4` `M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4` |
 | clock    | `M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0` `M12 8v4l3 2` |
 | calendar | `M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z` `M4 10h16` `M8 4v4` `M16 4v4` |
+| camera   | `M5 8h2.5l1.5-2h6l1.5 2H19a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z` `M9 13.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0` |
+| image    | `M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z` `M4.5 16.5l4-4 3.5 3.5 2.5-2.5 5 5` `M14.5 9a1 1 0 1 0 2 0a1 1 0 1 0-2 0` |
+| sparkle  | `M10.5 4l1.7 4.8L17 10.5l-4.8 1.7L10.5 17l-1.7-4.8L4 10.5l4.8-1.7L10.5 4z` `M18.5 15v4` `M16.5 17h4` |
+| check    | `M5.5 12.5l4.5 4.5 8.5-10` |
 | play (filled)  | `M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z` |
 | pause (filled) | `M7 5h3v14H7z` `M14 5h3v14h-3z` |
 | stop (filled)  | `M7 7h10v10H7z` |
@@ -116,6 +120,27 @@ One container, radius 28, `surface` background, 8dp padding.
   Heights: 40dp → actions only, then 112 / 156 / 200 / 244 / 288 / 332dp → 1 to 6 rows.
   On a Pixel 10a: 2×1 → actions only; 4×2 → 3 rows; 4×3 → 5–6 rows.
 - Empty: "Nothing yet. Tap the pen to capture a thought."
+- **Background** (Settings > Widget): Plain, six colour washes, or the user's photo.
+  A picture is drawn in three layers: picture, veil in the `surface` colour, content.
+
+  | Picture      | Veil, light | Veil, dark |
+  |--------------|-------------|------------|
+  | Colour wash  | 22%         | 62%        |
+  | User's photo | 50%         | 56%        |
+
+  With "See-through widget" on, the picture itself is drawn at 86%. The photo is blurred unless
+  "Soften the photo" is off. Over a picture, time stamps use `onSurface`.
+
+  Colour washes (diagonal gradient, then three glows):
+
+  | Name    | Gradient              | Glows                           |
+  |---------|-----------------------|---------------------------------|
+  | Dawn    | `#FFD9C7` → `#F3C7EA` | `#FFE9A8` `#FFB3C7` `#D9C8FF`   |
+  | Lagoon  | `#BDEBFF` → `#C9D6FF` | `#A5F0DD` `#9CC9FF` `#E2D5FF`   |
+  | Blossom | `#FFD3E4` → `#FFE6D6` | `#FFB5CF` `#FFF0C2` `#E5C6FF`   |
+  | Meadow  | `#CFF5D8` → `#E9F7C0` | `#A6EAC4` `#FFF3B0` `#BDE8F5`   |
+  | Dusk    | `#D9CCFF` → `#F3C6F0` | `#B6B1FF` `#FFC2DC` `#C2E0FF`   |
+  | Sunset  | `#FFCBA8` → `#FFB3BF` | `#FFE19A` `#FF9F9F` `#E8B9FF`   |
 
 ## 7. Pen quick-write dialog
 
@@ -124,9 +149,10 @@ pure black, radius 28, 20dp padding, 12dp side margin.
 
 1. Text field: 22sp, white, hint "What's on your mind?", auto-focused, grows to 6 lines then scrolls.
 2. Reminder row (only when Reminder is selected): date pill + time pill (sky pastel).
-3. Chip row: Idea · Task · Shopping · Reminder (wraps onto a second line if needed).
-4. Bottom row: "Draft saved" hint on the left when a draft was restored, **Save** pill on the right
-   (disabled until there is text).
+3. Photo row (only when photos are attached): 64dp thumbnails, radius 12, each with a remove dot.
+4. Chip row: Idea · Task · Shopping · Reminder (wraps onto a second line if needed).
+5. Bottom row: handwriting, camera and gallery icon buttons, "Draft restored" hint when a draft
+   came back, **Save** pill on the right (disabled until there is text or a photo).
 
 Tapping outside or pressing back closes it and keeps the text as a draft.
 
@@ -137,20 +163,44 @@ voice pink, Stop & save pill, Discard text button) → closes on save.
 
 ## 9. Main app
 
-- **Home**: large title with logo, settings icon, pill search field, filter chips
-  (All, Ideas, Tasks, Shopping, Reminders, Voice), list of cards (radius 20, surface),
-  pen FAB (primaryContainer, radius 20).
+- **Glows**: Home, Detail and Settings have soft radial glows at the top that fade into the
+  background (left, right, lower middle; each fades to nothing at its edge). Home uses
+  `primaryContainer`, voice pink and idea yellow at 70%; Detail uses the pastel of the note's
+  type at 60%; Settings uses `primaryContainer` and voice pink at 45%. Decorative only.
+- **Home**: large title with logo, a greeting line under it ("Good evening · 12 notes",
+  body medium, onSurfaceVariant), settings icon, pill search field, filter chips
+  (All, Ideas, Tasks, Shopping, Reminders, Voice) that scroll out to the screen edges,
+  list of cards (radius 20, surface), pen FAB (primaryContainer, radius 20).
+  When there are both pinned and other notes, each group gets a label ("Pinned", "Others":
+  label large, primary). Once the list is scrolled it fades out under the status bar.
 - **Item card**: 40dp pastel circle with type icon (checkbox for task/shopping), text up to 3 lines,
-  meta line (time · reminder time · voice length), pin button. Voice notes get a play/pause button.
-  Swipe either way to delete; snackbar with Undo.
+  meta line (time · reminder time · voice length · photo count), pin button, hairline outline
+  (`outlineVariant` at 40%). Voice notes get a play/pause button. Beside a drawing or photos the
+  badge and pin sit level with the first line. Photos (radius 14, up to 360dp wide in all):
+  one is shown 16:9, two side by side at 4:3, three as squares; the third shows "+N" when
+  there are more. Swipe either way to delete; snackbar with Undo.
 - **Empty state**: big Dot logo on a pastel blob, "Nothing here yet", one line of help, "Write something" button.
-- **Detail/edit**: back, pin, delete in the top bar; type chips; big text field; reminder pills;
-  voice player; Done toggle; Save.
-- **Settings**: Theme (System / Light / Dark), Dynamic color, Exact alarms status + fix button,
+- **Detail/edit**: glow in the type's pastel (changes with the type chips, 350ms);
+  back, pin, delete in the top bar; type chips; big text field; writing-help
+  pills (Fix mistakes, Summarise: sparkle icon, primaryContainer, only on phones with an
+  on-device model); photo row (96dp thumbnails with remove dots) and Camera / Gallery pills;
+  reminder pills; voice player; Done toggle; Save.
+- **Photo viewer**: full screen, black right up to the screen edges. Swipe between photos, pinch or double-tap to zoom,
+  close button and "2 / 5" at the top.
+- **Writing-help sheet**: bottom sheet with a sparkle title. Progress line while working; then
+  the suggestion in a `surfaceContainerHigh` box (radius 20) with its buttons (Fix: Cancel /
+  Use this; Summary: Replace note / Add to top). Last line: "Runs on this phone. Your note is
+  not sent anywhere."
+- **Settings**: Theme (System / Light / Dark), Dynamic color, Widget background (72dp tiles,
+  radius 18, selected tile has a 3dp primary ring and a check), photo picker row, Soften the
+  photo, See-through widget, Writing help status, Exact alarms status + fix button,
   Notifications status + fix button, Export all as text, About (offline, no accounts).
+  The list scrolls on behind the gesture bar and ends above it.
 
 ## 10. Motion
 
 - Dialog card slides up 24dp and fades in (200ms).
+- Screens in the main app (Home, Detail, Settings) swap with a fade: the old one fades out in
+  120ms, the new one fades in over 220ms while growing from 97%. Home keeps its scroll position.
 - List items animate placement; checkbox ticks with a spring scale.
 - Waveform bars follow microphone amplitude at 20 fps.

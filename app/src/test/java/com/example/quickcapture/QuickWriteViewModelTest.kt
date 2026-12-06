@@ -33,8 +33,96 @@ class QuickWriteViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
+    private val deletedPhotos = mutableListOf<String>()
+
     private fun TestScope.viewModel(type: ItemType? = null) =
-        QuickWriteViewModel(t.repository, drafts, this, type, clock = { 0L })
+        QuickWriteViewModel(t.repository, drafts, this, type, deletePhotos = { deletedPhotos += it }, clock = { 0L })
+
+    @Test
+    fun photosAlone_canBeSaved_andGetADefaultName() = scope.runTest {
+        val vm = viewModel(type = ItemType.SHOPPING)
+        assertFalse(vm.state.canSave)
+
+        vm.addPhotos(listOf("/a.jpg"))
+        vm.addPhotos(listOf("/b.jpg"))
+        assertTrue(vm.state.canSave)
+        assertTrue(vm.save())
+
+        val item = t.repository.observeAll().first().single()
+        assertEquals(listOf("/a.jpg", "/b.jpg"), item.photos)
+        assertEquals("Photo note", item.text)
+        assertEquals(ItemType.SHOPPING, item.type)
+    }
+
+    @Test
+    fun photos_keepTheTypedTextAsTheNote() = scope.runTest {
+        val vm = viewModel()
+        vm.onTextChange("Whiteboard from Monday")
+        vm.addPhotos(listOf("/a.jpg"))
+        vm.save()
+
+        assertEquals("Whiteboard from Monday", t.repository.observeAll().first().single().text)
+    }
+
+    @Test
+    fun removedPhoto_isDeleted_andLeavesTheNote() = scope.runTest {
+        val vm = viewModel()
+        vm.addPhotos(listOf("/a.jpg", "/b.jpg"))
+        vm.removePhoto("/a.jpg")
+
+        assertEquals(listOf("/b.jpg"), vm.state.photos)
+        assertEquals(listOf("/a.jpg"), deletedPhotos)
+    }
+
+    @Test
+    fun closingWithoutSaving_deletesTheAttachedPhotos() = scope.runTest {
+        val vm = viewModel()
+        vm.addPhotos(listOf("/a.jpg", "/b.jpg"))
+        vm.discardPhotos()
+
+        assertEquals(listOf("/a.jpg", "/b.jpg"), deletedPhotos)
+        assertTrue(vm.state.photos.isEmpty())
+    }
+
+    @Test
+    fun photosThatArriveAfterClosing_areDeleted_notKept() = scope.runTest {
+        val vm = viewModel()
+        vm.discardPhotos() // dialog closed while a photo was still being copied in
+        vm.addPhotos(listOf("/late.jpg"))
+
+        assertTrue(vm.state.photos.isEmpty())
+        assertEquals(listOf("/late.jpg"), deletedPhotos)
+    }
+
+    @Test
+    fun photosThatArriveAfterSaving_areDeleted_notLeftBehind() = scope.runTest {
+        val vm = viewModel()
+        vm.onTextChange("Receipt")
+        vm.save()
+        vm.addPhotos(listOf("/late.jpg"))
+
+        assertEquals(listOf("/late.jpg"), deletedPhotos)
+        assertTrue(t.repository.observeAll().first().single().photos.isEmpty())
+    }
+
+    @Test
+    fun samePhotoTwice_isAttachedOnce() = scope.runTest {
+        val vm = viewModel()
+        vm.addPhotos(listOf("/a.jpg"))
+        vm.addPhotos(listOf("/a.jpg", "/b.jpg"))
+
+        assertEquals(listOf("/a.jpg", "/b.jpg"), vm.state.photos)
+    }
+
+    @Test
+    fun closingAfterSaving_keepsThePhotosOfTheSavedNote() = scope.runTest {
+        val vm = viewModel()
+        vm.addPhotos(listOf("/a.jpg"))
+        vm.save()
+        vm.discardPhotos()
+
+        assertTrue(deletedPhotos.isEmpty())
+    }
 
     @Test
     fun stylusNearby_opensTheHandwritingPad_untilTheUserPicksTheKeyboard() = scope.runTest {

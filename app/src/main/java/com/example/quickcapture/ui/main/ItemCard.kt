@@ -3,17 +3,22 @@ package com.example.quickcapture.ui.main
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -34,11 +40,13 @@ import com.example.quickcapture.R
 import com.example.quickcapture.audio.Playback
 import com.example.quickcapture.data.Item
 import com.example.quickcapture.data.ItemType
+import com.example.quickcapture.ui.components.PhotoThumbnail
 import com.example.quickcapture.ui.components.QcIcon
 import com.example.quickcapture.ui.components.SketchImage
 import com.example.quickcapture.ui.components.TypeBadge
 import com.example.quickcapture.ui.theme.LocalTypeColors
 import com.example.quickcapture.util.Format
+import com.example.quickcapture.util.displayText
 
 /** One item in the main list. */
 @Composable
@@ -61,10 +69,14 @@ fun ItemCard(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
+        // A hairline keeps the card apart from the ground, which is nearly the same colour.
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
+        // Beside a picture the badge and pin stay level with the first line of text.
+        val hasPicture = item.imagePath != null || item.photos.isNotEmpty()
         Row(
             modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = if (hasPicture) Alignment.Top else Alignment.CenterVertically,
         ) {
             when {
                 item.type.isCheckable -> {
@@ -109,7 +121,7 @@ fun ItemCard(
 
             Column(modifier = Modifier.weight(1f).alpha(if (item.done) 0.6f else 1f)) {
                 Text(
-                    text = item.text.ifBlank { stringResource(R.string.voice_note_default) },
+                    text = item.displayText(context),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 3,
@@ -131,6 +143,7 @@ fun ItemCard(
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp).widthIn(max = 280.dp),
                     )
                 }
+                if (item.photos.isNotEmpty()) PhotoPreview(item.photos)
                 if (isThisPlaying) {
                     LinearProgressIndicator(
                         progress = { playback.progress },
@@ -152,10 +165,58 @@ fun ItemCard(
     }
 }
 
+/**
+ * The first few photos of a note. One photo is shown as a wide picture, two or three share the
+ * width; the last one counts the photos that did not fit.
+ */
+@Composable
+private fun PhotoPreview(photos: List<String>) {
+    val shown = photos.take(PREVIEW_PHOTOS)
+    val hidden = photos.size - shown.size
+    Row(
+        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp).widthIn(max = 360.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val ratio = when (shown.size) {
+            1 -> 16f / 9f
+            2 -> 4f / 3f
+            else -> 1f
+        }
+        shown.forEachIndexed { index, path ->
+            Box(Modifier.weight(1f).aspectRatio(ratio), contentAlignment = Alignment.Center) {
+                PhotoThumbnail(
+                    path = path,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    // A single wide picture is shown much larger than a square in a row of three.
+                    maxSide = if (shown.size == 1) 720 else 400,
+                    corner = PreviewCorner,
+                )
+                if (hidden > 0 && index == shown.lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(PreviewCorner)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+$hidden", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val PreviewCorner = 14.dp
+private const val PREVIEW_PHOTOS = 3
+
 /** "14:05 · Today, 18:00 · 0:42" – created time, reminder time and voice length, as available. */
 private fun metaLine(item: Item, context: android.content.Context): String = buildList {
     add(Format.short(context, item.createdAt))
     item.reminderAt?.let { add(context.getString(R.string.meta_reminder, Format.dayAndTime(context, it))) }
     item.audioDurationMs?.let { add(Format.duration(it)) }
+    if (item.photos.isNotEmpty()) {
+        add(context.resources.getQuantityString(R.plurals.meta_photos, item.photos.size, item.photos.size))
+    }
     if (item.pinned) add(context.getString(R.string.meta_pinned))
 }.joinToString(" · ")

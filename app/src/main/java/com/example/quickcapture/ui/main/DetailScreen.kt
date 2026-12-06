@@ -1,6 +1,8 @@
 package com.example.quickcapture.ui.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -35,11 +41,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,15 +58,30 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.selection.toggleable
 import com.example.quickcapture.R
+import com.example.quickcapture.ai.AssistAction
+import com.example.quickcapture.ai.AssistAvailability
+import com.example.quickcapture.ai.AssistFailure
+import com.example.quickcapture.ai.AssistProgress
+import com.example.quickcapture.appContainer
 import com.example.quickcapture.audio.VoicePlayer
 import com.example.quickcapture.data.Item
 import com.example.quickcapture.data.ItemType
+import com.example.quickcapture.ui.components.AuraBackdrop
+import com.example.quickcapture.ui.components.PhotoStrip
+import com.example.quickcapture.ui.components.PhotoViewer
+import com.example.quickcapture.ui.components.PillButton
 import com.example.quickcapture.ui.components.QcIcon
 import com.example.quickcapture.ui.components.ReminderPills
 import com.example.quickcapture.ui.components.SketchImage
 import com.example.quickcapture.ui.components.TypeChip
+import com.example.quickcapture.ui.components.rememberPhotoPickers
 import com.example.quickcapture.ui.theme.LocalTypeColors
 import com.example.quickcapture.util.Format
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 private val EDIT_TYPES = listOf(ItemType.IDEA, ItemType.TASK, ItemType.SHOPPING, ItemType.REMINDER)
 
@@ -108,9 +132,82 @@ private fun DetailEditor(
     var done by rememberSaveable { mutableStateOf(original.done) }
     var pinned by rememberSaveable { mutableStateOf(original.pinned) }
     var reminderAt by rememberSaveable { mutableLongStateOf(original.reminderAt ?: Format.nextFullHour()) }
+    var photos by rememberSaveable { mutableStateOf<List<String>>(ArrayList(original.photos)) }
+    /** Index of the photo shown full screen, if any. */
+    var viewing by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val photoStore = remember { context.appContainer.photoStore }
+    val noCameraMessage = stringResource(R.string.no_camera_app)
+    val pickers = rememberPhotoPickers(
+        store = photoStore,
+        onAdded = { photos = ArrayList(photos + it) },
+        onNoCamera = { scope.launch { snackbar.showSnackbar(noCameraMessage) } },
+    )
+
+    // After a long time away with unsaved photos, the app's clean-up may have removed their
+    // files. Such a photo is dropped here instead of being saved as an empty frame.
+    LaunchedEffect(Unit) {
+        val kept = withContext(Dispatchers.IO) { photos.filter { it in original.photos || File(it).exists() } }
+        if (kept.size != photos.size) photos = ArrayList(photos.filter { it in kept })
+    }
+
+    // Writing help. The buttons only appear on phones that have an on-device language model.
+    val assistant = remember { context.appContainer.textAssistant }
+    val canProofread by produceState(false) {
+        value = assistant.availability(AssistAction.PROOFREAD) != AssistAvailability.UNAVAILABLE
+    }
+    val canSummarize by produceState(false) {
+        value = assistant.availability(AssistAction.SUMMARIZE) != AssistAvailability.UNAVAILABLE
+    }
+    var assist by remember { mutableStateOf<AssistUi?>(null) }
+    var assistJob by remember { mutableStateOf<Job?>(null) }
+    val replacedMessage = stringResource(R.string.assist_replaced)
+    val undoLabel = stringResource(R.string.undo)
+
+    fun runAssist(action: AssistAction) {
+        val source = text
+        assistJob?.cancel()
+        assist = AssistUi.Running(action)
+        assistJob = scope.launch {
+            assistant.run(action, source).collect { step ->
+                assist = when (step) {
+                    is AssistProgress.Downloading -> AssistUi.Running(action, downloading = true, fraction = step.fraction)
+                    AssistProgress.Working -> AssistUi.Running(action)
+                    is AssistProgress.Done -> AssistUi.Result(
+                        action = action,
+                        text = step.text,
+                        unchanged = action == AssistAction.PROOFREAD && step.text.trim() == source.trim(),
+                    )
+                    is AssistProgress.Failed -> AssistUi.Failed(action, step.reason)
+                }
+            }
+            // The model went quiet without an answer: say so instead of spinning for ever.
+            if (assist is AssistUi.Running) assist = AssistUi.Failed(action, AssistFailure.OTHER)
+        }
+    }
+
+    fun closeAssist() {
+        assistJob?.cancel()
+        assist = null
+    }
+
+    /** Puts the suggestion into the note and offers a way back, because the old text is gone otherwise. */
+    fun applyAssist(newText: String) {
+        val before = text
+        text = newText
+        closeAssist()
+        // An earlier Undo would no longer lead back to what is on screen now.
+        snackbar.currentSnackbarData?.dismiss()
+        scope.launch {
+            val result = snackbar.showSnackbar(replacedMessage, actionLabel = undoLabel, duration = SnackbarDuration.Long)
+            if (result == SnackbarResult.ActionPerformed && text == newText) text = before
+        }
+    }
 
     val isVoice = original.type == ItemType.VOICE
-    val canSave = isVoice || original.imagePath != null || text.isNotBlank()
+    val canSave = isVoice || original.imagePath != null || photos.isNotEmpty() || text.isNotBlank()
 
     fun saveAndClose() {
         val edited = original.copy(
@@ -119,113 +216,184 @@ private fun DetailEditor(
             done = done,
             pinned = pinned,
             reminderAt = reminderAt.takeIf { type == ItemType.REMINDER },
+            photos = photos.toList(),
         )
         if (canSave && edited != original.copy(pinned = pinned)) onSave(edited)
         onClose()
     }
     BackHandler(onBack = ::saveAndClose)
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {},
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                navigationIcon = {
-                    IconButton(onClick = ::saveAndClose) { QcIcon(R.drawable.ic_back, stringResource(R.string.cd_back)) }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        pinned = !pinned
-                        onPinned(pinned)
-                    }) {
-                        QcIcon(
-                            R.drawable.ic_pin,
-                            stringResource(if (pinned) R.string.cd_unpin else R.string.cd_pin),
-                            tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(onClick = onDelete) { QcIcon(R.drawable.ic_trash, stringResource(R.string.cd_delete)) }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (isVoice) {
-                VoicePlayerBar(original, player)
-            } else {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EDIT_TYPES.forEach { TypeChip(type = it, selected = type == it, onClick = { type = it }) }
-                }
-            }
+    // A wash in the colour of the note's type, which follows the type chips.
+    val wash by animateColorAsState(
+        targetValue = LocalTypeColors.current.of(if (isVoice) ItemType.VOICE else type).container,
+        animationSpec = tween(durationMillis = 350),
+        label = "wash",
+    )
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        AuraBackdrop(colors = listOf(wash), strength = 0.6f)
 
-            original.imagePath?.let { path ->
-                SketchImage(path = path, contentDescription = stringResource(R.string.cd_sketch))
-            }
-
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onBackground),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                decorationBox = { inner ->
-                    Box {
-                        if (text.isEmpty()) {
-                            Text(
-                                stringResource(if (isVoice) R.string.voice_title_hint else R.string.quick_write_hint),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                TopAppBar(
+                    title = {},
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = ::saveAndClose) { QcIcon(R.drawable.ic_back, stringResource(R.string.cd_back)) }
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            pinned = !pinned
+                            onPinned(pinned)
+                        }) {
+                            QcIcon(
+                                R.drawable.ic_pin,
+                                stringResource(if (pinned) R.string.cd_unpin else R.string.cd_pin),
+                                tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        inner()
-                    }
-                },
-            )
-
-            if (type == ItemType.REMINDER) {
-                ReminderPills(reminderAt = reminderAt, onChange = { reminderAt = it })
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
-                    .toggleable(value = done, role = Role.Switch, onValueChange = { done = it })
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.mark_as_done),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
+                        IconButton(onClick = onDelete) { QcIcon(R.drawable.ic_trash, stringResource(R.string.cd_delete)) }
+                    },
                 )
-                Switch(checked = done, onCheckedChange = null)
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .padding(padding)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (isVoice) {
+                    VoicePlayerBar(original, player)
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EDIT_TYPES.forEach { TypeChip(type = it, selected = type == it, onClick = { type = it }) }
+                    }
+                }
+
+                original.imagePath?.let { path ->
+                    SketchImage(path = path, contentDescription = stringResource(R.string.cd_sketch))
+                }
+
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onBackground),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    decorationBox = { inner ->
+                        Box {
+                            if (text.isEmpty()) {
+                                Text(
+                                    stringResource(if (isVoice) R.string.voice_title_hint else R.string.quick_write_hint),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+
+                if (!isVoice && text.isNotBlank() && (canProofread || canSummarize)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canProofread) {
+                            PillButton(
+                                label = stringResource(R.string.assist_fix),
+                                icon = R.drawable.ic_sparkle,
+                                container = MaterialTheme.colorScheme.primaryContainer,
+                                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = { runAssist(AssistAction.PROOFREAD) },
+                            )
+                        }
+                        if (canSummarize) {
+                            PillButton(
+                                label = stringResource(R.string.assist_summarise),
+                                icon = R.drawable.ic_sparkle,
+                                container = MaterialTheme.colorScheme.primaryContainer,
+                                content = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = { runAssist(AssistAction.SUMMARIZE) },
+                            )
+                        }
+                    }
+                }
+
+                if (photos.isNotEmpty() || pickers.importing) {
+                    PhotoStrip(
+                        photos = photos,
+                        pending = pickers.importing,
+                        onOpen = { viewing = it },
+                        onRemove = { path ->
+                            photos = ArrayList(photos - path)
+                            // A photo that was added just now and never saved has no other owner.
+                            if (path !in original.photos) scope.launch { photoStore.delete(listOf(path)) }
+                        },
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pickers.hasCamera) {
+                        PillButton(stringResource(R.string.add_photo_camera), icon = R.drawable.ic_camera, onClick = pickers.takePhoto)
+                    }
+                    PillButton(stringResource(R.string.add_photo_gallery), icon = R.drawable.ic_image, onClick = pickers.pickFromGallery)
+                }
+
+                if (type == ItemType.REMINDER) {
+                    ReminderPills(reminderAt = reminderAt, onChange = { reminderAt = it })
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+                        .toggleable(value = done, role = Role.Switch, onValueChange = { done = it })
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.mark_as_done),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = done, onCheckedChange = null)
+                }
+
+                Text(
+                    stringResource(R.string.created_at, Format.dayAndTime(context, original.createdAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Button(
+                    onClick = ::saveAndClose,
+                    // Photos that are still being copied in would be left out.
+                    enabled = canSave && !pickers.importing,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = CircleShape,
+                ) { Text(stringResource(R.string.save), style = MaterialTheme.typography.labelLarge) }
             }
-
-            Text(
-                stringResource(R.string.created_at, Format.dayAndTime(context, original.createdAt)),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Button(
-                onClick = ::saveAndClose,
-                enabled = canSave,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = CircleShape,
-            ) { Text(stringResource(R.string.save), style = MaterialTheme.typography.labelLarge) }
         }
+    }
+
+    viewing?.let { index ->
+        if (index in photos.indices) PhotoViewer(photos = photos, startIndex = index, onClose = { viewing = null })
+    }
+
+    assist?.let { state ->
+        AssistSheet(
+            state = state,
+            onReplace = ::applyAssist,
+            onAddAbove = { summary -> applyAssist(summary + "\n\n" + text) },
+            onDismiss = ::closeAssist,
+        )
     }
 }
 

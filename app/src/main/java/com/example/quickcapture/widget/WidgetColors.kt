@@ -26,6 +26,17 @@ object WidgetColors {
         night = DarkColors.surface.copy(alpha = 0.72f),
     )
 
+    /**
+     * The veil laid over a background picture, for the pastel palette. Light enough to let the
+     * picture through, strong enough to keep the notes readable. The user's own photo gets the
+     * stronger one because it can be any colour; the built-in pictures are all light.
+     * (With wallpaper colours the same comes from R.color.widget_veil_soft / _strong.)
+     */
+    fun veil(strong: Boolean): ColorProvider = ColorProvider(
+        day = LightColors.surface.copy(alpha = if (strong) 0.5f else 0.22f),
+        night = DarkColors.surface.copy(alpha = if (strong) 0.56f else 0.62f),
+    )
+
     fun container(type: ItemType): ColorProvider =
         ColorProvider(day = LightTypeColors.of(type).container, night = DarkTypeColors.of(type).container)
 

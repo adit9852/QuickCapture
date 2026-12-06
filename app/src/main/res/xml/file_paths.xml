@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the folder that holds a photo while the camera app is taking it. -->
+<paths>
+    <cache-path
+        name="camera"
+        path="camera/" />
+</paths>

@@ -50,6 +50,8 @@ import com.example.quickcapture.R
 import com.example.quickcapture.data.ItemType
 import com.example.quickcapture.ui.components.InkPad
 import com.example.quickcapture.ui.components.InkState
+import com.example.quickcapture.ui.components.PhotoPickers
+import com.example.quickcapture.ui.components.PhotoStrip
 import com.example.quickcapture.ui.components.QcIcon
 import com.example.quickcapture.ui.components.ReminderPills
 import com.example.quickcapture.ui.components.TypeChip
@@ -63,6 +65,8 @@ object QuickWriteTags {
     const val FIELD = "quick_write_field"
     const val SAVE = "quick_write_save"
     const val DRAW = "quick_write_draw"
+    const val CAMERA = "quick_write_camera"
+    const val GALLERY = "quick_write_gallery"
 }
 
 /**
@@ -80,6 +84,9 @@ fun QuickWriteContent(
     modifier: Modifier = Modifier,
     ink: InkState = remember { InkState() },
     onToggleDrawing: () -> Unit = {},
+    /** Camera and gallery buttons; left out when null. */
+    pickers: PhotoPickers? = null,
+    onRemovePhoto: (String) -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -159,6 +166,16 @@ fun QuickWriteContent(
                     },
                 )
 
+                if (state.photos.isNotEmpty() || pickers?.importing == true) {
+                    PhotoStrip(
+                        photos = state.photos,
+                        pending = pickers?.importing == true,
+                        tile = 64.dp,
+                        placeholder = CaptureColors.ChipIdle,
+                        onRemove = onRemovePhoto,
+                    )
+                }
+
                 AnimatedVisibility(visible = state.type == ItemType.REMINDER) {
                     ReminderPills(reminderAt = state.reminderAt, onChange = onReminderChange)
                 }
@@ -185,17 +202,32 @@ fun QuickWriteContent(
                             tint = CaptureColors.ChipIdleText,
                         )
                     }
+                    if (pickers != null) {
+                        if (pickers.hasCamera) {
+                            IconButton(onClick = pickers.takePhoto, modifier = Modifier.testTag(QuickWriteTags.CAMERA)) {
+                                QcIcon(R.drawable.ic_camera, stringResource(R.string.cd_add_photo_camera), tint = CaptureColors.ChipIdleText)
+                            }
+                        }
+                        IconButton(onClick = pickers.pickFromGallery, modifier = Modifier.testTag(QuickWriteTags.GALLERY)) {
+                            QcIcon(R.drawable.ic_image, stringResource(R.string.cd_add_photo_gallery), tint = CaptureColors.ChipIdleText)
+                        }
+                    }
                     if (state.draftRestored && !state.drawing) {
                         Text(
                             stringResource(R.string.draft_restored),
                             style = MaterialTheme.typography.labelMedium,
                             color = CaptureColors.Hint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                    Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onSave,
-                        enabled = if (state.drawing) !ink.isEmpty else state.canSave,
+                        // Photos that are still being copied in would be left out of the note.
+                        enabled = (if (state.drawing) !ink.isEmpty else state.canSave) && pickers?.importing != true,
                         modifier = Modifier.heightIn(min = 48.dp).testTag(QuickWriteTags.SAVE),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(

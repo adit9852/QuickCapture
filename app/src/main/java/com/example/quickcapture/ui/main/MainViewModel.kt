@@ -35,6 +35,8 @@ data class HomeUiState(
     val loaded: Boolean = false,
     /** True when the database has no items at all (as opposed to no search results). */
     val isEmpty: Boolean = false,
+    /** How many items there are in all, whatever the search and filter say. */
+    val total: Int = 0,
 )
 
 /** State and actions for the main list and the detail screen. */
@@ -58,6 +60,7 @@ class MainViewModel(
                 filter = f,
                 loaded = true,
                 isEmpty = all.isEmpty(),
+                total = all.size,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

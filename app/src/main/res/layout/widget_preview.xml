@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Static preview shown in the widget picker (Android 12+). -->
+<!-- The launcher builds this with the platform's own views, so android:tint is the one that works. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="64dp"
     android:background="@drawable/widget_preview_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:padding="8dp"
+    tools:ignore="UseAppTint">
 
     <ImageView
         android:layout_width="0dp"

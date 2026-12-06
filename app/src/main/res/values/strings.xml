@@ -27,6 +27,8 @@
     <string name="open_settings">Open settings</string>
     <string name="today">Today</string>
     <string name="tomorrow">Tomorrow</string>
+    <string name="choose">Choose</string>
+    <string name="change">Change</string>
 
     <!-- Screen-reader labels -->
     <string name="cd_write">Write a note</string>
@@ -47,6 +49,10 @@
     <string name="cd_clear_search">Clear search</string>
     <string name="cd_change_date">Change date</string>
     <string name="cd_change_time">Change time</string>
+    <string name="cd_add_photo_camera">Take a photo</string>
+    <string name="cd_add_photo_gallery">Add a photo from the gallery</string>
+    <string name="cd_remove_photo">Remove photo</string>
+    <string name="cd_photo_n">Photo %1$d of %2$d</string>
 
     <!-- Pen dialog -->
     <string name="quick_write_hint">What\'s on your mind?</string>
@@ -61,6 +67,37 @@
     <string name="cd_use_pen">Write by hand</string>
     <string name="cd_use_keyboard">Use the keyboard</string>
     <string name="cd_sketch">Handwritten note</string>
+
+    <!-- Photos on notes -->
+    <string name="photo_note_default">Photo note</string>
+    <string name="add_photo_camera">Camera</string>
+    <string name="add_photo_gallery">Gallery</string>
+    <string name="no_camera_app">No camera app found on this phone.</string>
+    <string name="photo_position">%1$d / %2$d</string>
+    <plurals name="meta_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+
+    <!-- Writing help (on-device AI) -->
+    <string name="assist_fix">Fix mistakes</string>
+    <string name="assist_summarise">Summarise</string>
+    <string name="assist_summary_title">Summary</string>
+    <string name="assist_working_fix">Checking spelling and grammar…</string>
+    <string name="assist_working_summary">Writing a summary…</string>
+    <string name="assist_downloading">Getting the language model ready. This only happens once and can take a few minutes.</string>
+    <string name="assist_no_mistakes">No mistakes found. Your note is good as it is.</string>
+    <string name="assist_use_fix">Use this</string>
+    <string name="assist_replace_note">Replace note</string>
+    <string name="assist_add_above">Add to top</string>
+    <string name="assist_replaced">Note updated</string>
+    <string name="assist_too_short">This note is too short to summarise. Write a little more and try again.</string>
+    <string name="assist_too_long">This note is too long for the language model. Try it with a shorter part.</string>
+    <string name="assist_busy">The language model is busy. Try again in a moment.</string>
+    <string name="assist_no_space">There is not enough free storage for the language model.</string>
+    <string name="assist_unavailable">Writing help is not available on this phone right now.</string>
+    <string name="assist_failed">That didn\'t work. Please try again.</string>
+    <string name="assist_private">Runs on this phone. Your note is not sent anywhere.</string>
 
     <!-- Voice recorder -->
     <string name="voice_note_default">Voice note</string>
@@ -85,6 +122,15 @@
     <string name="item_deleted">Deleted</string>
     <string name="meta_reminder">Remind: %1$s</string>
     <string name="meta_pinned">Pinned</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <plurals name="home_count">
+        <item quantity="one">%d note</item>
+        <item quantity="other">%d notes</item>
+    </plurals>
+    <string name="section_pinned">Pinned</string>
+    <string name="section_others">Others</string>
 
     <!-- Detail -->
     <string name="mark_as_done">Done</string>
@@ -100,7 +146,27 @@
     <string name="settings_dynamic">Use wallpaper colours</string>
     <string name="settings_dynamic_body">Match the app and widget to your wallpaper (Material You).</string>
     <string name="settings_translucent">See-through widget</string>
-    <string name="settings_translucent_body">Let your wallpaper show through the widget background.</string>
+    <string name="settings_translucent_body">Let your wallpaper show softly through the widget.</string>
+    <string name="settings_widget">Widget</string>
+    <string name="settings_widget_background">Background</string>
+    <string name="widget_bg_plain">Plain</string>
+    <string name="widget_bg_dawn">Dawn</string>
+    <string name="widget_bg_lagoon">Lagoon</string>
+    <string name="widget_bg_blossom">Blossom</string>
+    <string name="widget_bg_meadow">Meadow</string>
+    <string name="widget_bg_dusk">Dusk</string>
+    <string name="widget_bg_sunset">Sunset</string>
+    <string name="widget_bg_photo">Your photo</string>
+    <string name="settings_widget_photo">Photo from your gallery</string>
+    <string name="settings_widget_photo_body">Use one of your own pictures behind the widget.</string>
+    <string name="settings_widget_blur">Soften the photo</string>
+    <string name="settings_widget_blur_body">Blur it a little so your notes stay easy to read.</string>
+    <string name="settings_writing_help">Writing help</string>
+    <string name="settings_writing_help_title">Fix mistakes and summarise</string>
+    <string name="settings_writing_help_checking">Checking this phone…</string>
+    <string name="settings_writing_help_ready">Ready. Open a note and tap Fix mistakes or Summarise. It runs on this phone; nothing is sent anywhere.</string>
+    <string name="settings_writing_help_download">Supported. The first time you use it, the phone fetches its language model once. After that it runs on this phone only.</string>
+    <string name="settings_writing_help_unavailable">Not available on this phone. It needs the on-device Gemini Nano model, which newer Pixel and Galaxy phones have.</string>
     <string name="settings_reminders">Reminders</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_on">On. Reminders will show a notification.</string>

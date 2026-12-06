@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,13 +15,16 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.quickcapture.R
 import com.example.quickcapture.appContainer
 import com.example.quickcapture.ui.components.InkMaxStroke
+import com.example.quickcapture.ui.components.rememberPhotoPickers
 import com.example.quickcapture.data.ItemType
 import com.example.quickcapture.ui.theme.CaptureTheme
+import java.io.File
 
 /**
  * The floating pen dialog. A see-through activity, because home-screen widgets
@@ -37,6 +41,8 @@ class QuickWriteActivity : ComponentActivity() {
                     appScope = appContainer.appScope,
                     requestedType = requestedType(intent),
                     sketchTitle = getString(R.string.sketch_default),
+                    photoTitle = getString(R.string.photo_note_default),
+                    deletePhotos = appContainer.photoStore::delete,
                 )
             }
         }
@@ -52,6 +58,14 @@ class QuickWriteActivity : ComponentActivity() {
         // Draw behind the system bars so the card can sit right above the keyboard.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         askedNotifications = savedInstanceState?.getBoolean(KEY_ASKED) ?: false
+        // Back after the system closed the app behind the camera or gallery: the photos that
+        // were already attached come back. (After a rotation the view model still has them.)
+        if (viewModel.state.photos.isEmpty()) {
+            savedInstanceState?.getStringArrayList(KEY_PHOTOS)
+                ?.filter { File(it).exists() }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let(viewModel::addPhotos)
+        }
 
         setContent {
             CaptureTheme {
@@ -60,6 +74,13 @@ class QuickWriteActivity : ComponentActivity() {
                 LaunchedEffect(state.type) {
                     if (state.type == ItemType.REMINDER) askForNotificationsOnce()
                 }
+                val pickers = rememberPhotoPickers(
+                    store = appContainer.photoStore,
+                    onAdded = viewModel::addPhotos,
+                    onNoCamera = { Toast.makeText(this, R.string.no_camera_app, Toast.LENGTH_SHORT).show() },
+                    // Outlives a rotation, so photos picked just before one still arrive.
+                    scope = viewModel.viewModelScope,
+                )
                 QuickWriteContent(
                     state = state,
                     onTextChange = viewModel::onTextChange,
@@ -67,6 +88,8 @@ class QuickWriteActivity : ComponentActivity() {
                     onReminderChange = viewModel::onReminderChange,
                     ink = viewModel.ink,
                     onToggleDrawing = viewModel::toggleDrawing,
+                    pickers = pickers,
+                    onRemovePhoto = viewModel::removePhoto,
                     onSave = { if (save(maxStrokePx)) finish() },
                     onDismiss = ::finish,
                 )
@@ -106,11 +129,14 @@ class QuickWriteActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) viewModel.persistDraft()
+        // Leaving for the camera or the gallery also stops the dialog; only a real close drops the photos.
+        if (isFinishing) viewModel.discardPhotos()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_ASKED, askedNotifications)
+        outState.putStringArrayList(KEY_PHOTOS, ArrayList(viewModel.state.photos))
     }
 
     private fun askForNotificationsOnce() {
@@ -126,6 +152,7 @@ class QuickWriteActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_TYPE = "type"
         private const val KEY_ASKED = "asked_notifications"
+        private const val KEY_PHOTOS = "photos"
 
         /** @param type preselected type, or null to use the draft's type (or Idea). */
         fun intent(context: Context, type: ItemType?): Intent =
