@@ -23,8 +23,10 @@ data class QuickWriteState(
     val draftRestored: Boolean = false,
     /** True while the handwriting pad is shown instead of the keyboard. */
     val drawing: Boolean = false,
+    /** Photos attached so far (paths of the app's own copies). */
+    val photos: List<String> = emptyList(),
 ) {
-    val canSave: Boolean get() = text.isNotBlank()
+    val canSave: Boolean get() = text.isNotBlank() || photos.isNotEmpty()
 }
 
 /**
@@ -42,6 +44,10 @@ class QuickWriteViewModel(
     requestedType: ItemType?,
     /** Name given to a handwritten note that has no typed text. */
     private val sketchTitle: String = "Handwritten note",
+    /** Name given to a note that has photos but no typed text. */
+    private val photoTitle: String = "Photo note",
+    /** Removes photo files that ended up on no note. */
+    private val deletePhotos: suspend (List<String>) -> Unit = {},
     clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -57,6 +63,9 @@ class QuickWriteViewModel(
         private set
 
     private var saved = false
+
+    /** The dialog went away without saving; photos that turn up after that are thrown away. */
+    private var closed = false
 
     init {
         viewModelScope.launch {
@@ -95,6 +104,29 @@ class QuickWriteViewModel(
         state = state.copy(drawing = !state.drawing)
     }
 
+    fun addPhotos(paths: List<String>) {
+        if (saved || closed) {
+            // They arrived after the dialog was done with: no note will ever hold them.
+            appScope.launch { deletePhotos(paths) }
+            return
+        }
+        state = state.copy(photos = state.photos + paths.filterNot { it in state.photos })
+    }
+
+    fun removePhoto(path: String) {
+        state = state.copy(photos = state.photos - path)
+        appScope.launch { deletePhotos(listOf(path)) }
+    }
+
+    /** The dialog was closed without saving: its photos belong to no note, so they go. */
+    fun discardPhotos() {
+        closed = true
+        val paths = state.photos
+        if (saved || paths.isEmpty()) return
+        state = state.copy(photos = emptyList())
+        appScope.launch { deletePhotos(paths) }
+    }
+
     /**
      * Saves the item. Returns true when the dialog should close (it never waits for the write).
      *
@@ -113,9 +145,16 @@ class QuickWriteViewModel(
             val imagePath = if (current.drawing) writeSketch?.invoke() ?: return@launch else null
             repository.add(
                 type = current.type,
-                text = if (imagePath != null) current.text.ifBlank { sketchTitle } else current.text,
+                text = current.text.ifBlank {
+                    when {
+                        imagePath != null -> sketchTitle
+                        current.photos.isNotEmpty() -> photoTitle
+                        else -> ""
+                    }
+                },
                 reminderAt = current.reminderAt.takeIf { current.type == ItemType.REMINDER },
                 imagePath = imagePath,
+                photos = current.photos,
             )
             drafts.clearDraft()
         }

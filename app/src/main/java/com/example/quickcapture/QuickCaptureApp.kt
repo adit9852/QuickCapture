@@ -3,15 +3,19 @@ package com.example.quickcapture
 import android.app.Application
 import android.content.Context
 import androidx.glance.appwidget.updateAll
+import com.example.quickcapture.ai.OnDeviceTextAssistant
+import com.example.quickcapture.ai.TextAssistant
 import com.example.quickcapture.audio.VoicePlayer
 import com.example.quickcapture.data.AppDatabase
 import com.example.quickcapture.data.DefaultItemRepository
 import com.example.quickcapture.data.ItemRepository
+import com.example.quickcapture.data.PhotoStore
 import com.example.quickcapture.data.SettingsStore
 import com.example.quickcapture.data.SketchStore
 import com.example.quickcapture.reminders.Notifications
 import com.example.quickcapture.reminders.ReminderScheduler
 import com.example.quickcapture.widget.QuickCaptureWidget
+import com.example.quickcapture.widget.WidgetBackdrops
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +35,13 @@ class AppContainer(private val context: Context) {
 
     val sketchStore: SketchStore by lazy { SketchStore(File(context.filesDir, "sketches")) }
 
+    val photoStore: PhotoStore by lazy { PhotoStore(context, File(context.filesDir, "photos")) }
+
+    val widgetBackdrops: WidgetBackdrops by lazy { WidgetBackdrops(context, File(context.filesDir, "widget")) }
+
+    /** Fixes and sums up notes with the phone's own language model, where the phone has one. */
+    val textAssistant: TextAssistant by lazy { OnDeviceTextAssistant(context) }
+
     val settings: SettingsStore by lazy { SettingsStore(context) }
 
     val reminderScheduler: ReminderScheduler by lazy { ReminderScheduler(context) }
@@ -41,6 +52,7 @@ class AppContainer(private val context: Context) {
             reminders = reminderScheduler,
             audioDir = audioDir,
             sketchDir = sketchStore.dir,
+            photoDir = photoStore.dir,
             onChanged = { QuickCaptureWidget().updateAll(context) },
         )
     }

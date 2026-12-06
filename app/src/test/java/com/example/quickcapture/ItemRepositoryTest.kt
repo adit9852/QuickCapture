@@ -176,6 +176,104 @@ class ItemRepositoryTest {
     }
 
     @Test
+    fun photoNote_canBeSavedWithoutText_andKeepsItsPhotosInOrder() = runTest {
+        val t = TestRepo()
+        val id = t.repository.add(ItemType.SHOPPING, "", photos = listOf("/b.jpg", "/a.jpg"))!!
+        assertEquals(listOf("/b.jpg", "/a.jpg"), t.repository.getItem(id)!!.photos)
+    }
+
+    @Test
+    fun update_deletesOnlyThePhotosTakenOffTheNote() = runTest {
+        val dir = tmp.newFolder("photos")
+        val kept = File(dir, "kept.jpg").apply { writeText("x") }
+        val dropped = File(dir, "dropped.jpg").apply { writeText("x") }
+        val added = File(dir, "added.jpg").apply { writeText("x") }
+        val t = TestRepo()
+        val id = t.repository.add(ItemType.IDEA, "trip", photos = listOf(kept.absolutePath, dropped.absolutePath))!!
+
+        t.repository.update(t.repository.getItem(id)!!.copy(photos = listOf(kept.absolutePath, added.absolutePath)))
+
+        assertTrue(kept.exists())
+        assertTrue(added.exists())
+        assertFalse(dropped.exists())
+        assertEquals(listOf(kept.absolutePath, added.absolutePath), t.repository.getItem(id)!!.photos)
+    }
+
+    @Test
+    fun delete_keepsPhotosUntilDiscarded() = runTest {
+        val dir = tmp.newFolder("photos")
+        val photo = File(dir, "p.jpg").apply { writeText("x") }
+        val t = TestRepo()
+        val id = t.repository.add(ItemType.IDEA, "receipt", photos = listOf(photo.absolutePath))!!
+
+        val removed = t.repository.delete(id)!!
+        assertTrue("photo must survive for Undo", photo.exists())
+        t.repository.discardFiles(removed)
+        assertFalse(photo.exists())
+    }
+
+    @Test
+    fun sweepOrphanFiles_alsoCoversPhotos() = runTest {
+        val dir = tmp.newFolder("photos")
+        val used = File(dir, "used.jpg").apply { writeText("x"); setLastModified(1_000) }
+        val orphan = File(dir, "orphan.jpg").apply { writeText("x"); setLastModified(1_000) }
+        val t = TestRepo(audioDir = tmp.newFolder("voice"), photoDir = dir)
+        t.repository.add(ItemType.IDEA, "trip", photos = listOf(used.absolutePath))
+        t.now = System.currentTimeMillis()
+
+        t.repository.sweepOrphanFiles()
+
+        assertTrue(used.exists())
+        assertFalse(orphan.exists())
+    }
+
+    @Test
+    fun sweep_forgetsPhotosWhoseFilesAreGone() = runTest {
+        val dir = tmp.newFolder("photos")
+        val here = File(dir, "here.jpg").apply { writeText("x") }
+        val gone = File(dir, "gone.jpg")
+        val t = TestRepo(audioDir = tmp.newFolder("voice"), photoDir = dir)
+        val id = t.repository.add(ItemType.IDEA, "trip", photos = listOf(gone.absolutePath, here.absolutePath))!!
+        val changesBefore = t.changes
+
+        t.repository.sweepOrphanFiles()
+
+        assertEquals(listOf(here.absolutePath), t.repository.getItem(id)!!.photos)
+        assertEquals("the widget is told once", changesBefore + 1, t.changes)
+
+        t.repository.sweepOrphanFiles()
+        assertEquals("nothing left to tidy the second time", changesBefore + 1, t.changes)
+    }
+
+    @Test
+    fun sweep_removesANoteThatWasOnlyLostPhotos_butKeepsOneWithText() = runTest {
+        val dir = tmp.newFolder("photos")
+        val gone = File(dir, "gone.jpg").absolutePath
+        val t = TestRepo(audioDir = tmp.newFolder("voice"), photoDir = dir)
+        val onlyPhotos = t.repository.add(ItemType.IDEA, "", photos = listOf(gone))!!
+        val withText = t.repository.add(ItemType.IDEA, "receipt", photos = listOf(gone))!!
+
+        t.repository.sweepOrphanFiles()
+
+        assertNull(t.repository.getItem(onlyPhotos))
+        assertEquals(emptyList<String>(), t.repository.getItem(withText)!!.photos)
+        assertEquals("receipt", t.repository.getItem(withText)!!.text)
+    }
+
+    @Test
+    fun export_mentionsPhotos() = runTest {
+        val t = TestRepo()
+        t.repository.add(ItemType.IDEA, "one", photos = listOf("/a.jpg"))
+        t.now = 2_000
+        t.repository.add(ItemType.IDEA, "two", photos = listOf("/a.jpg", "/b.jpg"))
+
+        assertEquals(
+            "IDEAS\n[ ] two (2 photos) - t2000\n[ ] one (1 photo) - t1000\n",
+            t.repository.exportAsText(),
+        )
+    }
+
+    @Test
     fun export_groupsByType_andMarksDoneItems() = runTest {
         val t = TestRepo()
         t.repository.add(ItemType.IDEA, "tiny zine")

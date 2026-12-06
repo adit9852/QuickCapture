@@ -112,6 +112,32 @@ fun PillChip(
     }
 }
 
+/** Pill-shaped button with an optional icon, for actions that sit in the page (add a photo, fix mistakes). */
+@Composable
+fun PillButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    container: Color = MaterialTheme.colorScheme.surfaceContainer,
+    content: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .padding(vertical = 4.dp)
+            .clip(CircleShape)
+            .background(container)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) QcIcon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = content)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1)
+    }
+}
+
 /** Chip for an item type, coloured with that type's pastel when selected. */
 @Composable
 fun TypeChip(

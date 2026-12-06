@@ -20,7 +20,7 @@ interface ItemRepository {
 
     /**
      * Adds an item and returns its id. Blank text is rejected (returns null) unless the item
-     * carries a recording or a handwritten sketch.
+     * carries a recording, a handwritten sketch or photos.
      */
     suspend fun add(
         type: ItemType,
@@ -29,9 +29,10 @@ interface ItemRepository {
         audioPath: String? = null,
         audioDurationMs: Long? = null,
         imagePath: String? = null,
+        photos: List<String> = emptyList(),
     ): Long?
 
-    /** Saves edits to text, type, reminder time and done state. */
+    /** Saves edits to text, type, reminder time, done state and photos. */
     suspend fun update(item: Item)
     suspend fun setDone(id: Long, done: Boolean)
     suspend fun toggleDone(id: Long)
@@ -44,10 +45,13 @@ interface ItemRepository {
     /** Puts back an item returned by [delete]. */
     suspend fun restore(item: Item)
 
-    /** Deletes the recording and sketch of an item whose delete was not undone. */
+    /** Deletes the recording, sketch and photos of an item whose delete was not undone. */
     suspend fun discardFiles(item: Item)
 
-    /** Removes recordings and sketches that no item points to (e.g. after process death during Undo). */
+    /**
+     * Tidies up after an abrupt stop: removes recordings, sketches and photos that no item points
+     * to (e.g. after process death during Undo), and forgets photos whose files are gone.
+     */
     suspend fun sweepOrphanFiles()
 
     suspend fun pendingReminders(): List<Item>
@@ -66,6 +70,7 @@ class DefaultItemRepository(
     private val reminders: ReminderScheduling,
     private val audioDir: File,
     private val sketchDir: File? = null,
+    private val photoDir: File? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val formatTime: (Long) -> String = { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) },
     private val onChanged: suspend () -> Unit = {},
@@ -83,9 +88,10 @@ class DefaultItemRepository(
         audioPath: String?,
         audioDurationMs: Long?,
         imagePath: String?,
+        photos: List<String>,
     ): Long? {
         val clean = text.trim()
-        if (clean.isEmpty() && type != ItemType.VOICE && imagePath == null) return null
+        if (clean.isEmpty() && type != ItemType.VOICE && imagePath == null && photos.isEmpty()) return null
         val now = clock()
         val item = Item(
             type = type,
@@ -95,6 +101,7 @@ class DefaultItemRepository(
             audioPath = audioPath.takeIf { type == ItemType.VOICE },
             audioDurationMs = audioDurationMs.takeIf { type == ItemType.VOICE },
             imagePath = imagePath,
+            photos = photos,
         )
         val id = dao.insert(item)
         syncReminder(item.copy(id = id))
@@ -113,6 +120,8 @@ class DefaultItemRepository(
             updatedAt = clock(),
         )
         dao.update(updated)
+        // Photos taken off the note are not needed any more.
+        (old.photos - updated.photos.toSet()).forEach { File(it).delete() }
         syncReminder(updated)
         onChanged()
     }
@@ -160,15 +169,43 @@ class DefaultItemRepository(
     override suspend fun discardFiles(item: Item) {
         item.audioPath?.let { File(it).delete() }
         item.imagePath?.let { File(it).delete() }
+        item.photos.forEach { File(it).delete() }
     }
 
     override suspend fun sweepOrphanFiles() {
-        val files = listOfNotNull(audioDir, sketchDir).flatMap { it.listFiles()?.toList().orEmpty() }
+        forgetLostPhotos()
+        val files = listOfNotNull(audioDir, sketchDir, photoDir).flatMap { it.listFiles()?.toList().orEmpty() }
         if (files.isEmpty()) return
-        val used = dao.getAll().flatMap { listOfNotNull(it.audioPath, it.imagePath) }.toSet()
+        val used = dao.getAll().flatMap { listOfNotNull(it.audioPath, it.imagePath) + it.photos }.toSet()
         // Leave very fresh files alone: a recording or a save may be in progress.
         val cutoff = clock() - ORPHAN_GRACE_MS
         files.filter { it.absolutePath !in used && it.lastModified() < cutoff }.forEach { it.delete() }
+    }
+
+    /**
+     * The other half of the tidy-up: photos that a note still lists although their files are gone.
+     * That happens when the phone loses power just after a save: the save itself can be undone
+     * while the photos it took off the note are already deleted. The note would show blank tiles
+     * for ever, so the lost photos are taken off it; a note with nothing else in it goes too.
+     */
+    private suspend fun forgetLostPhotos() {
+        if (photoDir == null) return
+        var changed = false
+        for (id in dao.getAll().filter { it.photos.isNotEmpty() }.map { it.id }) {
+            // Read again just before writing, so an edit made in the meantime is not overwritten.
+            val item = dao.getById(id) ?: continue
+            val kept = item.photos.filter { File(it).exists() }
+            if (kept.size == item.photos.size) continue
+            val nothingLeft = kept.isEmpty() && item.text.isEmpty() && item.audioPath == null && item.imagePath == null
+            if (nothingLeft) {
+                dao.deleteById(id)
+                reminders.cancel(id)
+            } else {
+                dao.update(item.copy(photos = kept))
+            }
+            changed = true
+        }
+        if (changed) onChanged()
     }
 
     override suspend fun pendingReminders() = dao.getPendingReminders()
@@ -188,6 +225,11 @@ class DefaultItemRepository(
                     item.reminderAt?.let { append(" (remind: ").append(formatTime(it)).append(')') }
                     item.audioDurationMs?.let { append(" (audio ").append(it / 1000).append("s)") }
                     if (item.imagePath != null) append(" (handwritten)")
+                    when (val count = item.photos.size) {
+                        0 -> {}
+                        1 -> append(" (1 photo)")
+                        else -> append(" (").append(count).append(" photos)")
+                    }
                     append(" - ").append(formatTime(item.createdAt)).append('\n')
                 }
             }

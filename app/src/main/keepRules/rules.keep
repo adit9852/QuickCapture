@@ -10,3 +10,7 @@
 
 # Widget tap handlers (tick-off) are created by name too.
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
+
+# ML Kit (on-device writing help) lists its parts by class name in the manifest and creates
+# them with their no-argument constructor. Without it the parts are skipped at start-up.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }

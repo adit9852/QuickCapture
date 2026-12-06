@@ -1,11 +1,14 @@
 package com.example.quickcapture.widget
 
 import android.content.Context
+import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -23,6 +26,7 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -34,6 +38,7 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
@@ -53,11 +58,16 @@ import com.example.quickcapture.appContainer
 import com.example.quickcapture.data.AppSettings
 import com.example.quickcapture.data.Item
 import com.example.quickcapture.data.ItemType
+import com.example.quickcapture.data.WidgetBackground
 import com.example.quickcapture.ui.main.MainActivity
 import com.example.quickcapture.ui.quickwrite.QuickWriteActivity
 import com.example.quickcapture.ui.voice.VoiceRecordActivity
 import com.example.quickcapture.util.Format
+import com.example.quickcapture.util.displayText
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * The home-screen widget: a row of capture buttons and, when there is room, the latest items.
@@ -75,17 +85,23 @@ class QuickCaptureWidget : GlanceAppWidget() {
         val recent = container.repository.observeRecent(WidgetLayout.MAX_ROWS)
         // Load once up front so the first frame already has content.
         val initialItems = recent.first()
-        val initialSettings = container.settings.settings.first()
+        // Settings travel together with the background picture they ask for, so the widget never
+        // shows a new setting with an old picture.
+        val looks = container.settings.settings.map { Look(it, container.widgetBackdrops.pictureFor(it)) }
+        val initialLook = looks.first()
 
         provideContent {
             val items by recent.collectAsState(initialItems)
-            val settings by container.settings.settings.collectAsState(initialSettings)
-            WidgetTheme(settings) {
-                WidgetContent(items, settings)
+            val look by looks.collectAsState(initialLook)
+            WidgetTheme(look.settings) {
+                WidgetContent(items, look.settings, look.picture)
             }
         }
     }
 }
+
+/** The settings and the background picture (if any) that goes with them. */
+private class Look(val settings: AppSettings, val picture: Bitmap?)
 
 class QuickCaptureWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = QuickCaptureWidget()
@@ -145,36 +161,98 @@ private fun WidgetTheme(settings: AppSettings, content: @Composable () -> Unit) 
 }
 
 @Composable
-private fun WidgetContent(items: List<Item>, settings: AppSettings) {
-    val context = LocalContext.current
+private fun WidgetContent(items: List<Item>, settings: AppSettings, picture: Bitmap?) {
     val size = LocalSize.current
     val rows = WidgetLayout.rowsFor(size.height)
     // Wallpaper colours exist from Android 12, which is also where cornerRadius() works.
     val dynamic = settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val alignment = if (rows == 0) Alignment.CenterVertically else Alignment.Top
 
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .appWidgetBackground()
-            .then(
-                when {
-                    !settings.translucentWidget -> GlanceModifier.rounded(GlanceTheme.colors.widgetBackground, 28.dp)
-                    dynamic -> GlanceModifier.background(R.color.widget_bg_translucent).cornerRadius(28.dp)
-                    else -> GlanceModifier.rounded(WidgetColors.translucentFallback, 28.dp)
-                },
+    if (picture == null) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .appWidgetBackground()
+                .then(
+                    when {
+                        !settings.translucentWidget -> GlanceModifier.rounded(GlanceTheme.colors.widgetBackground, 28.dp)
+                        dynamic -> GlanceModifier.background(R.color.widget_bg_translucent).cornerRadius(28.dp)
+                        else -> GlanceModifier.rounded(WidgetColors.translucentFallback, 28.dp)
+                    },
+                )
+                .padding(WidgetLayout.PADDING),
+            verticalAlignment = alignment,
+        ) {
+            WidgetBody(items, rows, size.width, strongStamps = settings.translucentWidget)
+        }
+    } else {
+        // Three layers: the picture, a see-through veil in the theme colour, then the content.
+        // The veil is what keeps the notes readable whatever the picture looks like.
+        val strong = settings.widgetBackground == WidgetBackground.PHOTO
+        val clipsCorners = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        Box(modifier = GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(28.dp)) {
+            Image(
+                provider = ImageProvider(if (clipsCorners) picture else roundedForOldAndroid(picture)),
+                contentDescription = null,
+                contentScale = if (clipsCorners) ContentScale.Crop else ContentScale.FillBounds,
+                modifier = GlanceModifier.fillMaxSize(),
             )
-            .padding(WidgetLayout.PADDING),
-        verticalAlignment = if (rows == 0) Alignment.CenterVertically else Alignment.Top,
-    ) {
-        ActionRow(context, size.width)
-        if (rows > 0) {
-            Spacer(GlanceModifier.height(4.dp))
-            if (items.isEmpty()) {
-                EmptyRow(context)
-            } else {
-                items.take(rows).forEach { ItemRow(context, it, settings.translucentWidget) }
+            Column(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .then(
+                        if (dynamic) {
+                            GlanceModifier.background(if (strong) R.color.widget_veil_strong else R.color.widget_veil_soft)
+                        } else {
+                            GlanceModifier.rounded(WidgetColors.veil(strong), 28.dp)
+                        },
+                    )
+                    .padding(WidgetLayout.PADDING),
+                verticalAlignment = alignment,
+            ) {
+                WidgetBody(items, rows, size.width, strongStamps = true)
             }
         }
+    }
+}
+
+/** The capture buttons and, when there is room, the latest items. */
+@Composable
+private fun WidgetBody(items: List<Item>, rows: Int, width: Dp, strongStamps: Boolean) {
+    val context = LocalContext.current
+    ActionRow(context, width)
+    if (rows > 0) {
+        Spacer(GlanceModifier.height(4.dp))
+        if (items.isEmpty()) {
+            EmptyRow(context, strongStamps)
+        } else {
+            items.take(rows).forEach { ItemRow(context, it, strongStamps) }
+        }
+    }
+}
+
+/**
+ * Android 8 to 11 cannot clip a widget's corners, so there the picture itself is cut to the
+ * widget's shape with round corners. The size comes from the launcher; the picture is kept
+ * small because it only has to look soft.
+ */
+@Composable
+private fun roundedForOldAndroid(picture: Bitmap): Bitmap {
+    val context = LocalContext.current
+    val options = LocalAppWidgetOptions.current
+    val fallback = LocalSize.current
+    val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: fallback.width.value.roundToInt()
+    val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: fallback.height.value.roundToInt()
+    return remember(picture, widthDp, heightDp) {
+        val density = context.resources.displayMetrics.density
+        // Work at a reduced scale: at most 480 px on the longer side.
+        val scale = (480f / (max(widthDp, heightDp) * density)).coerceAtMost(1f) * density
+        WidgetBackdrops.fitted(
+            source = picture,
+            width = (widthDp * scale).roundToInt().coerceAtLeast(1),
+            height = (heightDp * scale).roundToInt().coerceAtLeast(1),
+            radius = 24 * scale, // matches widget_round_bg.xml
+        )
     }
 }
 
@@ -224,7 +302,7 @@ private fun ActionRow(context: Context, width: Dp) {
 }
 
 @Composable
-private fun ItemRow(context: Context, item: Item, translucent: Boolean) {
+private fun ItemRow(context: Context, item: Item, strongStamps: Boolean) {
     val textColor = if (item.done) GlanceTheme.colors.onSurfaceVariant else GlanceTheme.colors.onSurface
     Row(
         modifier = GlanceModifier
@@ -266,7 +344,7 @@ private fun ItemRow(context: Context, item: Item, translucent: Boolean) {
             }
         }
         Text(
-            text = item.text.ifBlank { context.getString(R.string.voice_note_default) },
+            text = item.displayText(context),
             modifier = GlanceModifier.defaultWeight().padding(start = 4.dp),
             maxLines = 1,
             style = TextStyle(
@@ -280,8 +358,8 @@ private fun ItemRow(context: Context, item: Item, translucent: Boolean) {
             modifier = GlanceModifier.padding(start = 8.dp, end = 6.dp),
             maxLines = 1,
             style = TextStyle(
-                // Over a see-through background the softer grey can get lost in the wallpaper.
-                color = if (translucent) GlanceTheme.colors.onSurface else GlanceTheme.colors.onSurfaceVariant,
+                // Over a see-through background or a picture the softer grey can get lost.
+                color = if (strongStamps) GlanceTheme.colors.onSurface else GlanceTheme.colors.onSurfaceVariant,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             ),
@@ -290,7 +368,7 @@ private fun ItemRow(context: Context, item: Item, translucent: Boolean) {
 }
 
 @Composable
-private fun EmptyRow(context: Context) {
+private fun EmptyRow(context: Context, strong: Boolean) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -301,7 +379,10 @@ private fun EmptyRow(context: Context) {
             text = context.getString(R.string.widget_empty),
             modifier = GlanceModifier.padding(horizontal = 12.dp),
             maxLines = 3,
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp),
+            style = TextStyle(
+                color = if (strong) GlanceTheme.colors.onSurface else GlanceTheme.colors.onSurfaceVariant,
+                fontSize = 14.sp,
+            ),
         )
     }
 }

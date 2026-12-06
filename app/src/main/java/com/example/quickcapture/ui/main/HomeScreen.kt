@@ -1,5 +1,7 @@
 package com.example.quickcapture.ui.main
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,23 +49,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.quickcapture.R
 import com.example.quickcapture.audio.Playback
 import com.example.quickcapture.audio.VoicePlayer
 import com.example.quickcapture.data.Item
+import com.example.quickcapture.ui.components.AuraBackdrop
 import com.example.quickcapture.ui.components.DotLogo
 import com.example.quickcapture.ui.components.PillChip
 import com.example.quickcapture.ui.components.QcIcon
+import com.example.quickcapture.ui.components.bleed
 import com.example.quickcapture.ui.components.iconRes
 import com.example.quickcapture.ui.theme.LocalTypeColors
+import java.time.LocalTime
 
 /** The full list: search, filter chips, cards with swipe-to-delete, and the capture buttons. */
 @Composable
@@ -112,29 +124,59 @@ fun HomeScreen(
             }
         },
     ) { padding ->
-        HomeList(
-            state = state,
-            playback = playback,
-            padding = padding,
-            onQuery = viewModel::setQuery,
-            onFilter = viewModel::setFilter,
-            onOpenItem = onOpenItem,
-            onOpenSettings = onOpenSettings,
-            onToggleDone = viewModel::toggleDone,
-            onTogglePin = { viewModel.setPinned(it.id, !it.pinned) },
-            onTogglePlay = player::toggle,
-            onDelete = { item ->
-                if (playback.itemId == item.id) player.stop()
-                viewModel.delete(item.id)
-            },
-            onWrite = onWrite,
-        )
+        val pastels = LocalTypeColors.current
+        Box(Modifier.fillMaxSize()) {
+            AuraBackdrop(
+                colors = listOf(MaterialTheme.colorScheme.primaryContainer, pastels.voice.container, pastels.idea.container),
+            )
+            val listState = rememberLazyListState()
+            HomeList(
+                state = state,
+                listState = listState,
+                playback = playback,
+                padding = padding,
+                onQuery = viewModel::setQuery,
+                onFilter = viewModel::setFilter,
+                onOpenItem = onOpenItem,
+                onOpenSettings = onOpenSettings,
+                onToggleDone = viewModel::toggleDone,
+                onTogglePin = { viewModel.setPinned(it.id, !it.pinned) },
+                onTogglePlay = player::toggle,
+                onDelete = { item ->
+                    if (playback.itemId == item.id) player.stop()
+                    viewModel.delete(item.id)
+                },
+                onWrite = onWrite,
+            )
+            val scrolled by remember {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+            }
+            StatusBarScrim(visible = scrolled, height = padding.calculateTopPadding())
+        }
     }
+}
+
+/**
+ * Fades the list out under the status bar once it has been scrolled, so cards and the clock
+ * never sit on top of each other. Hidden at rest, where it would cut off the glows.
+ */
+@Composable
+private fun StatusBarScrim(visible: Boolean, height: Dp) {
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, label = "scrim")
+    val color = MaterialTheme.colorScheme.background
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(height + 20.dp)
+            .graphicsLayer { this.alpha = alpha }
+            .background(Brush.verticalGradient(0f to color, 0.6f to color.copy(alpha = 0.9f), 1f to color.copy(alpha = 0f))),
+    )
 }
 
 @Composable
 private fun HomeList(
     state: HomeUiState,
+    listState: LazyListState,
     playback: Playback,
     padding: PaddingValues,
     onQuery: (String) -> Unit,
@@ -152,9 +194,10 @@ private fun HomeList(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
+            start = ScreenMargin,
+            end = ScreenMargin,
             top = padding.calculateTopPadding() + 8.dp,
             // Room for the two floating buttons so the last card is never hidden behind them.
             bottom = padding.calculateBottomPadding() + 152.dp,
@@ -163,14 +206,22 @@ private fun HomeList(
     ) {
         item(key = "header") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                DotLogo(size = 40.dp)
+                DotLogo(size = 44.dp)
                 Spacer(Modifier.width(12.dp))
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        homeSubtitle(state.total),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
                 IconButton(onClick = onOpenSettings) {
                     QcIcon(R.drawable.ic_settings, stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -192,7 +243,12 @@ private fun HomeList(
             )
         }
         item(key = "filters") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The chips scroll out to the screen edges instead of being cut off at the list's margin.
+            LazyRow(
+                modifier = Modifier.bleed(ScreenMargin),
+                contentPadding = PaddingValues(horizontal = ScreenMargin),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(Filter.entries) { filter ->
                     val colors = filter.type?.let { LocalTypeColors.current.of(it) }
                     PillChip(
@@ -219,19 +275,58 @@ private fun HomeList(
             }
         }
 
-        items(state.items, key = { it.id }) { item ->
-            SwipeToDelete(onDelete = { onDelete(item) }, modifier = Modifier.animateItem()) {
-                ItemCard(
-                    item = item,
-                    playback = playback,
-                    onClick = { onOpenItem(item.id) },
-                    onToggleDone = { onToggleDone(item) },
-                    onTogglePin = { onTogglePin(item) },
-                    onTogglePlay = { onTogglePlay(item) },
-                )
+        // Items arrive pinned first. The two groups are only labelled when both exist.
+        val firstOther = state.items.indexOfFirst { !it.pinned }
+        val labelled = firstOther > 0
+        if (labelled) {
+            item(key = "label_pinned") { SectionLabel(stringResource(R.string.section_pinned), Modifier.animateItem()) }
+        }
+        state.items.forEachIndexed { index, item ->
+            if (labelled && index == firstOther) {
+                item(key = "label_others") { SectionLabel(stringResource(R.string.section_others), Modifier.animateItem()) }
+            }
+            item(key = item.id) {
+                SwipeToDelete(onDelete = { onDelete(item) }, modifier = Modifier.animateItem()) {
+                    ItemCard(
+                        item = item,
+                        playback = playback,
+                        onClick = { onOpenItem(item.id) },
+                        onToggleDone = { onToggleDone(item) },
+                        onTogglePin = { onTogglePin(item) },
+                        onTogglePlay = { onTogglePlay(item) },
+                    )
+                }
             }
         }
     }
+}
+
+/** Margin between the list and the screen edges. */
+private val ScreenMargin = 16.dp
+
+/** "Good evening · 12 notes"; just the greeting while there is nothing to count. */
+@Composable
+private fun homeSubtitle(total: Int): String {
+    val greeting = stringResource(greetingRes(remember { LocalTime.now().hour }))
+    return if (total == 0) greeting else greeting + " · " + pluralStringResource(R.plurals.home_count, total, total)
+}
+
+/** The greeting for an hour of the day, 0 to 23. Late night counts as evening. */
+@StringRes
+internal fun greetingRes(hour: Int): Int = when (hour) {
+    in 5..11 -> R.string.greeting_morning
+    in 12..16 -> R.string.greeting_afternoon
+    else -> R.string.greeting_evening
+}
+
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 12.dp, top = 8.dp).semantics { heading() },
+    )
 }
 
 private fun Filter.labelRes(): Int = when (this) {

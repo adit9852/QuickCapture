@@ -83,7 +83,10 @@ class FakeRecorder(var canStart: Boolean = true, var duration: Long = 3_000) : A
 }
 
 /** A real repository over fakes, with a clock the test controls. */
-class TestRepo(audioDir: File = File(System.getProperty("java.io.tmpdir"), "qc-test-audio")) {
+class TestRepo(
+    audioDir: File = File(System.getProperty("java.io.tmpdir"), "qc-test-audio"),
+    photoDir: File? = null,
+) {
     var now = 1_000L
     var changes = 0
     val dao = FakeItemDao()
@@ -92,6 +95,7 @@ class TestRepo(audioDir: File = File(System.getProperty("java.io.tmpdir"), "qc-t
         dao = dao,
         reminders = reminders,
         audioDir = audioDir,
+        photoDir = photoDir,
         clock = { now },
         formatTime = { "t$it" },
         onChanged = { changes++ },
